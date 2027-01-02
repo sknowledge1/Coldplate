@@ -43,6 +43,10 @@ export component AquaeroNamesPage inherits Panel {
         color: Theme.text-dim;
         text: @tr("This aquaero reports no serial number, so Coldplate cannot keep names for it.");
     }
+    if App.aquaero-stored-names.shown: Label {
+        color: Theme.text-dim;
+        text: @tr("The names on the aquaero are at the end of this page.");
+    }
     if App.can-name-aquaero: VerticalLayout {
         spacing: 7px;
         for row in App.aquaero-names: VerticalLayout {

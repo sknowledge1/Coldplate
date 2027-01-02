@@ -6,16 +6,16 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use coldplate_device::aquaero::{Aquaero, FanChange, check_profile, settings_changed};
 use coldplate_device::hidraw;
-use coldplate_ipc::aquaero::{Snapshot, check_status};
+use coldplate_ipc::aquaero::{Snapshot, check_status, placed};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, Request, SettingChange, hex};
 use coldplate_proto::aquaero::{
-    Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_VENDOR_ID, check_writable,
-    described_length,
+    NamePlace, Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, StoredName,
+    StoredNames, USB_VENDOR_ID, check_writable, described_length,
 };
 
-use super::saves::{Unsaved, save_then_load};
-use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, open, selected};
+use super::saves::{Unsaved, end_step, save_then_load};
+use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, names, open, selected};
 use crate::reviews::Operation;
 
 #[derive(Clone)]
@@ -25,6 +25,7 @@ pub(super) struct SettingsRead {
     connection: Arc<RandomState>,
     access: Access,
     wrote: bool,
+    names: Option<StoredNames>,
 }
 
 /// What one request does, with the settings its window read.
@@ -34,6 +35,7 @@ enum Write {
     SaveProfile(Settings, u8),
     LoadProfile(Settings, u8),
     Clock,
+    Names(Settings, StoredNames, Vec<(NamePlace, StoredName)>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -232,17 +234,26 @@ impl Watch {
                 read,
                 query,
                 ..
+            }
+            | Request::WriteAquaeroNames {
+                serial,
+                read,
+                query,
+                ..
             } => (serial, *query, Some(*read)),
-            Request::SetAquaeroClock { serial, query } => (serial, *query, None),
+            Request::SetAquaeroClock { serial, query }
+            | Request::ReadAquaeroNames { serial, query } => (serial, *query, None),
             _ => return Err(changed()),
         };
         let clock = matches!(request, Request::SetAquaeroClock { .. });
         let wrote = clock || reviewed.is_some();
+        let read_names = matches!(request, Request::ReadAquaeroNames { .. });
+        let sends = wrote || read_names;
         let (access, status) = if let Some(status) = shown.status(serial) {
             (Access::Primary, status)
         } else {
             let status = shown.monitor(serial).ok_or_else(changed)?;
-            if wrote {
+            if sends {
                 return Err(self.read_only());
             }
             (Access::ReadOnly, status)
@@ -268,15 +279,19 @@ impl Watch {
         let kept = followed.saver.kept.clone();
         let profile = followed.profile.and_then(|profile| profile.checked_add(1));
         let switched = Arc::clone(&followed.switched);
-        let Some(mut job) =
-            self.settings
-                .request(client, found, query, Operation::settings(wrote), || {
-                    tr("This aquaero is busy. Wait for it to finish and read it again.")
-                })?
+        let renamed = followed.renamed.clone();
+        let operation = if read_names {
+            Operation::ReadWithNames
+        } else {
+            Operation::settings(wrote)
+        };
+        let Some(mut job) = self.settings.request(client, found, query, operation, || {
+            tr("This aquaero is busy. Wait for it to finish and read it again.")
+        })?
         else {
             return Ok(());
         };
-        if wrote && !connected.load(Ordering::Acquire) {
+        if sends && !connected.load(Ordering::Acquire) {
             return Err(changed());
         }
         let write = if let Some(reviewed) = reviewed {
@@ -300,6 +315,11 @@ impl Watch {
                     check_profile(status, *profile)?;
                     Write::LoadProfile(old.settings, *profile)
                 }
+                Request::WriteAquaeroNames { names, .. } => {
+                    let stored = old.names.ok_or_else(changed)?;
+                    let names = placed(names, &stored)?;
+                    Write::Names(old.settings, stored, names)
+                }
                 request => {
                     let change = edits::checked(request, &old.shown)?;
                     Write::One(old.settings, change)
@@ -309,28 +329,36 @@ impl Watch {
             clock.then_some(Write::Clock)
         };
         if let Some(followed) = self.followed.get_mut(serial) {
-            followed.loading = matches!(write, Some(Write::LoadProfile(..)));
+            followed.loading =
+                read_names || matches!(write, Some(Write::LoadProfile(..) | Write::Names(..)));
         }
         let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
         let remembered = self.remembered.clone();
         job.spawn(move |found, writer| {
-            let mut unsaved = wrote.then(|| kept.hold());
+            let mut unsaved = sends.then(|| kept.hold());
             let check =
                 || check_connection(access, remembered.as_deref(), &found, &latest, &connection);
             check()?;
             let node = found.node.as_ref().ok_or_else(changed)?;
-            let mut device = open(node, wrote)?;
+            let mut device = open(node, sends)?;
             check()?;
             // The undo belongs to the profile that was active before.
-            if access == Access::Primary
-                && switched.load(Ordering::Acquire)
-                && edits::forget_changes(&folder).is_ok()
-            {
-                switched.store(false, Ordering::Release);
+            if access == Access::Primary && switched.load(Ordering::Acquire) {
+                match &mut unsaved {
+                    Some(unsaved) => end_step(unsaved),
+                    None => end_step(&mut kept.hold()),
+                }
+                if edits::forget_changes(&folder).is_ok() {
+                    switched.store(false, Ordering::Release);
+                }
             }
-            let ready = |input: Option<usize>, sent| {
-                let sources = check()?.sources();
+            let ready = |input: Option<usize>, sent: bool| {
+                let live = check()?;
+                if !sent && live.profile.checked_add(1) != profile {
+                    return Err(changed());
+                }
+                let sources = live.sources();
                 if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                     return Err(SettingsError::TargetMissing.to_string());
                 }
@@ -346,7 +374,34 @@ impl Watch {
                 Ok(())
             };
             let read = |device: &mut Aquaero| read_settings(device, status, || check().map(|_| ()));
+            let mut names = None;
             let (settings, writable, live) = match (write, &mut unsaved) {
+                (Some(Write::Names(before, stored, changes)), Some(unsaved)) => {
+                    ready(None, false)?;
+                    let write = |device: &mut Aquaero| {
+                        let ready = |sent| ready(None, sent);
+                        names::write(device, status, &before, &stored, &changes, &renamed, ready)
+                    };
+                    let written = if unsaved.is_some() {
+                        save_then_load(
+                            unsaved,
+                            &before,
+                            &mut device,
+                            |device| {
+                                #[expect(
+                                    clippy::disallowed_methods,
+                                    reason = "the save of the changes before new names"
+                                )]
+                                device.save(status, &before, || check().map(|_| ()))
+                            },
+                            write,
+                        )?
+                    } else {
+                        write(&mut device)?
+                    };
+                    names = Some(written);
+                    (before, true, check()?)
+                }
                 (Some(Write::Clock), _) => {
                     set_clock(&mut device, status, || ready(None, false))?;
                     read(&mut device)?
@@ -419,9 +474,14 @@ impl Watch {
                 }
                 _ => read(&mut device)?,
             };
+            if read_names {
+                names = Some(names::read(&mut device, status, || check().map(|_| ()), &renamed));
+            }
             let mut snapshot = Snapshot::read(status.into(), &settings)?;
             snapshot.set_sources(live.sources());
             snapshot.profile = live.profile.checked_add(1);
+            let (stored, shown) = names.unzip();
+            snapshot.names = shown.map(Box::new);
             if access == Access::Primary {
                 snapshot.writable = writable;
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));
@@ -437,6 +497,7 @@ impl Watch {
                 connection,
                 access,
                 wrote,
+                names: stored.flatten(),
             })
         })
     }

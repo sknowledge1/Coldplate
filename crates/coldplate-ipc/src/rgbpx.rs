@@ -17,7 +17,8 @@ use Control::{Colour as Fixed, Colours, Limits, Slider, Switch};
 pub const SPEED: &str = "Speed";
 const SMOOTHNESS: &str = tr_later("Smoothness");
 const WIDTH: &str = tr_later("Width");
-const REVERSE: &str = tr_later("Reverse direction");
+pub(crate) const REVERSE: &str = tr_later("Reverse direction");
+pub(crate) const REVERSE_ROTATION: &str = tr_later("Reverse the rotation");
 const RANDOM: &str = tr_later("Random colour");
 const BACKGROUND: &str = tr_later("Background");
 const COLOUR: &str = tr_later("Colour");
@@ -314,7 +315,7 @@ pub fn controls(effect: Effect) -> Vec<Control> {
             Limits,
             Slider(2, ROTATION, 0, 100),
             Switch(0x08, REVERSE),
-            Switch(0x10, tr_later("Reverse the rotation")),
+            Switch(0x10, REVERSE_ROTATION),
         ],
         Effect::SoundBars => vec![
             Fixed(0, BACKGROUND),

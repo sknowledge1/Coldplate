@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::play::{quadro_of, quadro_target};
 use coldplate_ipc::{Deed, Event};
 use coldplate_proto::octo::{Setting, alarms_raised_at_once};
 
@@ -80,6 +81,16 @@ impl Session {
                 Deed::GlobalProfile { profile } => self
                     .switch_global(*profile, Chosen::Hand, lend(&mut port), now)
                     .map(|changed| events.extend(changed)),
+                Deed::DeviceProfile { serial, .. } if quadro_of(serial).is_some() => {
+                    if global {
+                        self.load_on_quadro(serial)
+                    } else {
+                        // i18n: why a hotkey did nothing; global profiles are sets of actions, and one can load a profile of a QUADRO
+                        Err(tr(
+                            "A hotkey cannot load a QUADRO's profile itself. Let it choose a global profile that does.",
+                        ))
+                    }
+                }
                 Deed::DeviceProfile { profile, serial } => {
                     let ready = self.ready_for_profile()
                         && self.device.as_ref().is_some_and(|device| {
@@ -140,6 +151,59 @@ impl Session {
                 .device
                 .as_ref()
                 .is_some_and(|device| !device.save_held && !device.pending_mismatch())
+    }
+
+    /// A QUADRO's load waits here until the QUADRO can take it.
+    pub(super) fn load_on_quadro(&mut self, target: &str) -> Result<(), String> {
+        if !self.config.service.monitor.quadro {
+            return Err(crate::quadro::off());
+        }
+        if self.state.holds_settings() {
+            return Err(tr("Device profile skipped. The QUADRO is not ready."));
+        }
+        self.pending_profiles.insert(target.to_owned());
+        Ok(())
+    }
+
+    /// The QUADROs the active global profile still has to load a profile on.
+    pub(crate) fn quadros_to_load(&self) -> Vec<String> {
+        if !self.running().profiles
+            || self.state.holds_settings()
+            || self.config.service.safe_mode
+            || !self.config.service.monitor.quadro
+        {
+            return Vec::new();
+        }
+        let waiting = self.pending_profiles.iter();
+        let mut serials: Vec<_> = waiting
+            .filter_map(|target| quadro_of(target).map(str::to_owned))
+            .collect();
+        serials.sort();
+        serials
+    }
+
+    pub(crate) fn quadro_profile(&self, serial: &str) -> Option<u8> {
+        if !self
+            .quadros_to_load()
+            .iter()
+            .any(|waiting| waiting == serial)
+        {
+            return None;
+        }
+        let index = usize::from(self.active_profile).checked_sub(1)?;
+        let active = self.config.play.profiles.profiles.get(index)?;
+        active.actions.iter().rev().find_map(|deed| match deed {
+            Deed::DeviceProfile {
+                profile,
+                serial: target,
+            } if quadro_of(target) == Some(serial) => Some(*profile),
+            _ => None,
+        })
+    }
+
+    /// A load has started, or someone chose a profile by hand.
+    pub(crate) fn quadro_profile_chosen(&mut self, serial: &str) {
+        self.pending_profiles.remove(&quadro_target(serial));
     }
 
     pub(super) fn cancel_device_profile(&mut self) {

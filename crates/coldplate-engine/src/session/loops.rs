@@ -61,8 +61,9 @@ impl Wiring {
                 wiring.fed(octo_slot(index), source, octo_chip, index);
             }
         }
-        let quadro_chip = quadro_chip.filter(|_| config.quadro_feeds.len() == 1);
-        for set in &config.quadro_feeds {
+        let quadros = config.quadro_sources();
+        let quadro_chip = quadro_chip.filter(|_| quadros.len() == 1);
+        for set in &quadros {
             for slot in &set.slots {
                 let id = quadro_slot(&set.target.serial, slot.sensor);
                 let index = usize::from(slot.sensor).saturating_sub(1);

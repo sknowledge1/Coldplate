@@ -443,21 +443,21 @@ preset          = min(100%, preset + input offset + output offset) × scale
 ```
 
 Apply limits as for the underlying mode. Preset offsets act as percentage
-points. The cap before the scale was measured on presets, **assumed** for
-curves and targets. Input offsets −10..15 K fitted a water-probe curve.
+points. The cap before the scale was measured on presets, elsewhere
+**assumed**. Input offsets −10..15 K fitted a water-probe curve.
 Presets (input, output, scale):
 
 - 30% with 0, 10, 2 gave 80%
 - 0% with 20.8, 20.8, 2 gave 83.2%, with 20.8, 0, 2 gave 41.6%
 - 0% with 0, 20, 1 or 0 gave 20% or 0%, with 80, 40, 1 or 0.3 gave 100% or 30%
 
-Coldplate clamps linked values and replaces missing ones with neutral at once.
+Coldplate clamps linked values and immediately neutralises missing ones.
 Linked scale 20.8% means 0.208.
 
-**A normal stop sends one unconfirmed packet** that raises linked fan output
-offsets below 0 to 0 and linked scales below 1 to 1. Everything else, and all
-overrides after a crash, stay until replaced. All restarts showed neutral
-values. Power loss during overrides is untested.
+**A normal stop sends at most one unconfirmed packet** raising linked fan
+offsets below 0 to 0 and scales below 1 to 1, except input offsets of fans
+running on purely falling curves. The rest, and after a crash all, stays until
+replaced. Restarts showed neutral values. Power loss is untested.
 
 ### Boost and alarms
 

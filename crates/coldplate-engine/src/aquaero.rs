@@ -21,6 +21,7 @@ use crate::reviews::Requests;
 
 mod edits;
 mod feed;
+mod names;
 mod saves;
 mod settings;
 
@@ -348,8 +349,10 @@ struct Followed {
     profile: Option<u8>,
     /// Set until the undo of the profile that was active before is gone.
     switched: Arc<AtomicBool>,
-    /// Whether the latest write loads a profile.
+    /// Whether the latest request loads a profile or works on the names.
     loading: bool,
+    /// The names the last write of names replaced, by their keys.
+    renamed: names::Renamed,
 }
 
 impl Followed {
@@ -372,11 +375,12 @@ impl Followed {
             profile: None,
             switched: Arc::default(),
             loading: false,
+            renamed: names::Renamed::default(),
         }
     }
 
     /// Values for its software sensors wait for a write or a save, but go on while a profile
-    /// loads, which takes longer than the shortest timeout of such a sensor.
+    /// loads or names are read, which takes longer than the shortest timeout of such a sensor.
     fn feed_waits(&self, writing: bool) -> bool {
         self.saver.busy() || (writing && !self.loading)
     }

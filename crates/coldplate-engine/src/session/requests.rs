@@ -740,7 +740,9 @@ impl Session {
             | Request::ApplyAquaeroSettings { .. }
             | Request::SaveAquaeroProfile { .. }
             | Request::LoadAquaeroProfile { .. }
-            | Request::SetAquaeroClock { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroClock { .. }
+            | Request::ReadAquaeroNames { .. }
+            | Request::WriteAquaeroNames { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }
@@ -772,7 +774,8 @@ impl Session {
             | Request::ApplyQuadroNames { .. }
             | Request::ReadQuadroProfiles { .. }
             | Request::KeepQuadroProfile { .. }
-            | Request::SwitchQuadroProfile { .. } => Outcome::failed(tr("No QUADRO is available.")),
+            | Request::SwitchQuadroProfile { .. }
+            | Request::SetQuadroLed { .. } => Outcome::failed(tr("No QUADRO is available.")),
             request => return Continue(request),
         })
     }
@@ -809,7 +812,24 @@ impl Session {
                 target,
                 before,
                 after,
-            } => self.set_quadro_feeds(target, before, after),
+                wide,
+            } => self.set_quadro_feeds(target, before, after, wide),
+            Request::SetQuadroOverride {
+                serial,
+                channel,
+                settings,
+            } => self.set_quadro_override(&serial, channel, settings),
+            Request::LinkQuadroOverride {
+                serial,
+                channel,
+                name,
+                input_offset,
+                output_offset,
+                output_scale,
+            } => {
+                let parts = [input_offset, output_offset, output_scale];
+                self.link_quadro_override(&serial, channel, &name, parts)
+            }
             Request::SetSoftwareSensor { sensor, source, .. } => {
                 self.set_software_sensor(sensor, source, port, now)
             }

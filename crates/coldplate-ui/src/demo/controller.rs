@@ -1,11 +1,13 @@
 use std::time::Instant;
 
 use crate::firmware::{Gains, TargetController, on_curve};
-use coldplate_ipc::{Request, hex, i18n::tr};
+use coldplate_engine::session::quadro_overrides::Held;
+use coldplate_ipc::quadro::{Profile, records, sensors_of_fans, shown_as, suits_a_fan};
+use coldplate_ipc::{Request, Unit, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::quadro::{
-    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, Setting, Settings, Status,
-    Temperature, TemperatureSensor,
+    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, Overrides, PROFILE_COUNT,
+    Setting, Settings, SoftwareSensor, Status, Temperature, TemperatureSensor,
 };
 
 fn lighting(report: &mut [u8], index: u8) {
@@ -190,6 +192,10 @@ fn initial_names(index: u8) -> Names {
     names
 }
 
+/// Of the values the software sensors report.
+pub(super) type Units = [Unit; SoftwareSensor::COUNT];
+pub(super) const UNITS: Units = [Unit::Celsius; SoftwareSensor::COUNT];
+
 pub(super) struct Quadro {
     pub serial: String,
     index: u8,
@@ -199,34 +205,56 @@ pub(super) struct Quadro {
     names_read: Option<u32>,
     undo: Option<(Settings, Settings)>,
     pub saves_at: Option<Instant>,
+    /// Whether the last change differed from what was there.
+    pub wrote: bool,
     /// The settings before the first change of this save.
     first: Option<Settings>,
     undo_names: Option<(Names, Names)>,
+    profiles: Vec<Profile>,
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
     sent: Option<(u64, coldplate_proto::quadro::SoftwareValues)>,
+    pub units: Units,
+    pub new_units: bool,
+    /// What was sent last, and what the made-up QUADRO works with.
+    overrides: Option<Overrides>,
 }
 
 impl Quadro {
     pub fn new(index: u8) -> Self {
+        let saved = initial(index);
+        let saved = saved.with_profile(1 + index).unwrap_or(saved);
+        let profile = |number| Profile {
+            name: String::new(),
+            saved_at: None,
+            settings: saved
+                .with_profile(number)
+                .map(|own| hex::encode(own.as_report())),
+        };
         Self {
             serial: super::quadro_serial(index),
             index,
             read: None,
-            saved: initial(index),
+            profiles: (1..=PROFILE_COUNT).map(profile).collect(),
+            saved,
             names: initial_names(index),
             names_read: None,
             undo: None,
             saves_at: None,
+            wrote: false,
             first: None,
             undo_names: None,
             targets: Default::default(),
             running: [true; Fan::COUNT],
             sent: None,
+            units: UNITS,
+            new_units: false,
+            overrides: None,
         }
     }
 
     pub fn restart(&mut self) {
+        self.overrides = None;
         self.sent = None;
         self.read = None;
         self.names_read = None;
@@ -235,46 +263,95 @@ impl Quadro {
     }
 
     pub fn answer(&mut self, query: u32, request: &Request) -> Result<String, String> {
-        if let Request::ApplyQuadroSettings {
-            read,
-            changes,
-            allow_low,
-            aquabus_review,
-            ..
-        } = request
-        {
+        let kept = self
+            .undo
+            .as_ref()
+            .filter(|(_, after)| *after == self.saved)
+            .map(|(before, _)| before);
+        let change = match request {
+            Request::ApplyQuadroSettings {
+                read,
+                changes,
+                allow_low,
+                aquabus_review,
+                ..
+            } => Some((
+                read,
+                coldplate_ipc::quadro::checked_against(
+                    &self.saved,
+                    changes,
+                    *allow_low,
+                    *aquabus_review,
+                    kept,
+                ),
+            )),
+            Request::SetQuadroLed {
+                read,
+                controller,
+                before,
+                after,
+                ..
+            } => Some((
+                read,
+                records::replaced(&self.saved, *controller, [before, after], kept),
+            )),
+            Request::SwitchQuadroProfile { read, profile, .. } => {
+                Some((read, self.stored(*profile)))
+            }
+            _ => None,
+        };
+        if let Some((read, after)) = change {
             if self.read.take() != Some(*read) {
                 return Err(tr(
                     "Read the QUADRO settings again before applying a change.",
                 ));
             }
-            let kept = self
-                .undo
-                .as_ref()
-                .filter(|(_, after)| *after == self.saved)
-                .map(|(before, _)| before);
-            let after = coldplate_ipc::quadro::checked_against(
-                &self.saved,
-                changes,
-                *allow_low,
-                *aquabus_review,
-                kept,
-            )?;
+            let after = after?;
             let after = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
-            let before = std::mem::replace(&mut self.saved, after.clone());
-            let saved = self.saves_at.take().is_none_or(|due| Instant::now() >= due);
-            let first = self.first.take().filter(|_| !saved);
-            let first = first.unwrap_or_else(|| before.clone());
-            let back = if first == after {
-                before
-            } else {
-                first.clone()
-            };
-            self.undo = Some((back, after));
-            self.first = Some(first);
+            self.wrote = after != self.saved;
+            if self.wrote {
+                self.write(after);
+            }
         }
         self.read = Some(query);
         Ok(hex::encode(self.saved.as_report()))
+    }
+
+    fn write(&mut self, after: Settings) {
+        let before = std::mem::replace(&mut self.saved, after.clone());
+        let saved = self.saves_at.take().is_none_or(|due| Instant::now() >= due);
+        let first = self.first.take().filter(|_| !saved);
+        let first = first.unwrap_or_else(|| before.clone());
+        let back = if first == after {
+            before
+        } else {
+            first.clone()
+        };
+        self.undo = Some((back, after));
+        self.first = Some(first);
+    }
+
+    fn stored(&self, number: u8) -> Result<Settings, String> {
+        let place = usize::from(number).wrapping_sub(1);
+        self.profiles
+            .get(place)
+            .and_then(|profile| {
+                Settings::from_report(&hex::decode(profile.settings.as_ref()?)?).ok()
+            })
+            .ok_or_else(|| tr("Choose a profile from 1 to 4."))
+    }
+
+    pub fn answer_profiles(&mut self, request: &Request) -> Result<Vec<Profile>, String> {
+        if let Request::KeepQuadroProfile { profile, name, .. } = request {
+            let choose = || tr("Choose a profile from 1 to 4.");
+            let settings = self.saved.with_profile(*profile).ok_or_else(choose)?;
+            let kept = &mut self.profiles[usize::from(*profile) - 1];
+            match name {
+                Some(name) => kept.name.clone_from(name),
+                None => kept.settings = Some(hex::encode(settings.as_report())),
+            }
+        }
+        Ok(self.profiles.clone())
     }
 
     pub fn answer_names(&mut self, query: u32, request: &Request) -> Result<String, String> {
@@ -304,6 +381,7 @@ impl Quadro {
     fn output(&mut self, fan: Fan, status: &Status) -> Option<i32> {
         let get = |key| self.saved.get(key);
         let i = fan.index();
+        let over = self.overrides.unwrap_or_default()[i];
         let source = get(Setting::Source(fan));
         let measured = || {
             match source {
@@ -311,10 +389,10 @@ impl Quadro {
                 5..=12 => status.software_sensors[(source - 5) as usize],
                 _ => None,
             }
-            .map(|t| i32::from(t.0))
+            .map(|t| i32::from(t.0) + i32::from(over.input_offset))
         };
         let result = match get(Setting::Mode(fan)) {
-            0 => get(Setting::PowerPreset(fan)),
+            0 => get(Setting::PowerPreset(fan)) + i32::from(over.input_offset),
             1 => {
                 let gains = Gains {
                     p: get(Setting::FactorP(fan)),
@@ -347,6 +425,8 @@ impl Quadro {
             }
             _ => return None,
         };
+        let sum = (result + i32::from(over.output_offset)).clamp(0, 10000);
+        let result = (sum * i32::from(over.output_scale) / 1000).clamp(0, 10000);
         self.running[i] = result > 0;
         Some(result)
     }
@@ -356,14 +436,40 @@ impl Quadro {
             serial: self.serial.clone(),
             demo: true,
             firmware: 1034,
-            profile: Some(1 + self.index),
+            profile: self.saved.profile(),
         }
     }
 
     pub fn feed(&mut self, time: u64, session: &coldplate_engine::session::Session) {
         if let Some(values) = session.quadro_values(&self.target()) {
-            self.sent = Some((time, *values));
+            let mut values = *values;
+            for sensor in sensors_of_fans(&self.saved) {
+                let value = &mut values[sensor.index()];
+                *value = value.filter(|value| suits_a_fan(value.code));
+            }
+            for (unit, value) in self.units.iter_mut().zip(values) {
+                if let Some((new, _)) = value.and_then(|value| shown_as(value.code))
+                    && new != *unit
+                {
+                    *unit = new;
+                    self.new_units = true;
+                }
+            }
+            self.sent = Some((time, values));
         }
+    }
+
+    pub fn override_with(&mut self, wanted: Option<&Overrides>) {
+        self.overrides = wanted.copied().or(self.overrides);
+    }
+
+    pub fn held(&self) -> (String, Held) {
+        let shown = self.overrides.unwrap_or_default();
+        let held = Held {
+            sent: self.overrides,
+            reported: Some(std::array::from_fn(|fan| shown[fan])),
+        };
+        (self.serial.clone(), held)
     }
 
     pub fn status(&mut self, time: u64) -> Status {
@@ -387,8 +493,8 @@ impl Quadro {
         if let Some((sent, values)) = self.sent
             && time.saturating_sub(sent) < 6
         {
-            status.software_sensors = values;
-            status.software_units = values.map(|v| if v.is_some() { 3 } else { 0 });
+            status.software_sensors = values.map(|value| Some(Temperature(value?.raw)));
+            status.software_units = values.map(|value| value.map_or(0, |value| value.code));
         }
         for sensor in TemperatureSensor::all() {
             if let Some(reading) = &mut status.temperatures[sensor.index()] {
@@ -432,6 +538,7 @@ impl Quadro {
                 current_milliamps: current,
                 power_centiwatts: current * 12 / 10,
                 controller_centipercent: controller.map(|n| n as u16),
+                overridden: Some(self.overrides.unwrap_or_default()[fan.index()]),
             };
         }
         status

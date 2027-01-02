@@ -29,6 +29,7 @@ export component KeyFocus inherits FocusScope {
     in property <bool> ends;
     in property <bool> plane;
     in property <bool> ring: true;
+    in property <bool> released;
     in property <bool> on-card;
     in property <length> ring-radius: 3px;
     in property <length> ring-gap: 2px;
@@ -56,6 +57,9 @@ export component KeyFocus inherits FocusScope {
         }
     }
     key-pressed(event) => {
+        if root.released {
+            return reject;
+        }
         if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
             return reject;
         }
@@ -146,6 +150,19 @@ export component FieldExit inherits FocusScope {
     }
     changed asked => { self.due = self.asked; }
     changed due => { root.left(); }
+}
+
+/// The keys of a control that holds a value. A click elsewhere takes them away, and Tab goes on from here.
+export component ValueKeys inherits KeyFocus {
+    in property <bool> pointer-over;
+    property <int> pressed: Press.count;
+    released: exit.has-focus;
+    changed pressed => {
+        if self.has-focus && !root.pointer-over {
+            exit.focus();
+        }
+    }
+    exit := FieldExit { }
 }
 
 export component ListKeys inherits FocusScope {
@@ -1439,6 +1456,11 @@ export component NumberField inherits Rectangle {
 
     width: 60px;
     height: 25px;
+    border-radius: 3px;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: root.impossible ? Theme.alarm-now : input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
+    background: root.impossible ? Theme.problem : root.on-card ? Card.field : Theme.field;
+    opacity: root.enabled ? 1 : 0.45;
     forward-focus: input;
     accessible-role: spinbox;
     accessible-label: root.label;
@@ -1475,13 +1497,14 @@ export component NumberField inherits Rectangle {
     }
     private property <int> pressed: Press.count;
     changed pressed => {
-        if input.has-focus && root.typing && Press.outside(root.absolute-position, root.width, root.height) {
-            if root.value == root.replaced {
+        if input.has-focus && !ground.has-hover {
+            if root.typing && root.value == root.replaced {
                 root.commit();
-            } else {
+            } else if root.typing {
                 root.typing = false;
                 input.text = root.shown(root.value);
             }
+            exit.focus();
         }
     }
     changed scope => { root.renew(); }
@@ -1494,13 +1517,8 @@ export component NumberField inherits Rectangle {
         input.text = root.shown(root.value);
     }
 
-    Rectangle {
-        border-radius: 3px;
-        border-width: input.has-focus ? 2px : 1px;
-        border-color: root.impossible ? Theme.alarm-now : input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
-        background: root.impossible ? Theme.problem : root.on-card ? Card.field : Theme.field;
-        opacity: root.enabled ? 1 : 0.45;
-
+    ground := TouchArea {
+        enabled: root.enabled;
         input := TextInput {
             x: 6px;
             width: parent.width - 24px;
@@ -1602,6 +1620,9 @@ export component NumberField inherits Rectangle {
             }
         }
     }
+
+    // Has the keys after a click elsewhere. Tab goes on from here.
+    exit := FieldExit { }
 }
 
 export component TextField inherits Rectangle {
@@ -1614,6 +1635,7 @@ export component TextField inherits Rectangle {
     in property <string> label;
     in property <int> scope;
     in property <bool> by-pointer;
+    out property <bool> active: input.has-focus;
     callback edited(text: string);
     callback typed(text: string);
     callback left();
@@ -2052,7 +2074,8 @@ export component Slider inherits Rectangle {
             }
         }
 
-        keys := KeyFocus {
+        keys := ValueKeys {
+            pointer-over: touch.has-hover;
             enabled: root.enabled;
             arrows: true;
             ends: true;

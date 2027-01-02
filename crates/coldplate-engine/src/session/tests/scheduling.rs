@@ -785,3 +785,232 @@ fn keeps_a_rule_over_a_hand_over(on_virtual: bool) {
     sample(&mut f, 81, Some(2000));
     assert_eq!(f.session.active_profile, 1);
 }
+
+fn on_quadro(profile: u8) -> Deed {
+    Deed::DeviceProfile {
+        profile,
+        serial: "quadro/00001-00002".into(),
+    }
+}
+
+fn lines(f: &Fixture, text: &str) -> usize {
+    super::copies::logged(f).matches(text).count()
+}
+
+fn waits_for_quadro(f: &Fixture) -> bool {
+    f.session.profile_status().waiting_for_quadro
+}
+
+fn step(f: &mut Fixture, bench: &mut crate::quadro::tests::Bench, now: Instant) -> Vec<Event> {
+    let (watch, folders) = (&mut bench.watch, &bench.folders);
+    let changed = watch.profiles_loaded(&mut f.session, folders, now);
+    watch.load_profiles(&mut f.session, folders, now);
+    changed
+}
+
+#[test]
+fn a_start_profile_reads_the_quadro_after_its_first_status_and_loads_once() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![on_quadro(3)];
+    assert_eq!(f.session.start_profile, Some(1));
+    let mut bench = crate::quadro::tests::Bench::new();
+    bench.silent();
+    let now = f.start;
+    step(&mut f, &mut bench, now);
+    sample_report(&mut f, 1, &status_report());
+    assert_eq!(f.session.active_profile, 1);
+    for _ in 0..3 {
+        step(&mut f, &mut bench, now);
+        assert!(bench.idle(), "no reading has come yet");
+    }
+    assert_eq!(f.session.quadros_to_load().len(), 1);
+    assert!(waits_for_quadro(&f));
+    let told = f.session.profile_status().notice(1).unwrap();
+    assert!(told.contains("waiting for its QUADRO"), "{told}");
+
+    bench.sends_readings();
+    step(&mut f, &mut bench, now);
+    assert!(!bench.idle());
+    assert_eq!(bench.loading(), None, "it reads first");
+    bench.read();
+    let before = f.session.profile_status();
+    step(&mut f, &mut bench, now);
+    assert!(!waits_for_quadro(&f));
+    let news = f.session.profile_news(before);
+    assert!(
+        matches!(&news[..], [Event::GlobalProfiles { status, .. }] if status.notice(1).is_none()),
+        "{news:?}"
+    );
+    assert_eq!(f.session.profile_news(f.session.profile_status()), []);
+    assert_eq!(
+        bench.change(),
+        [1, 3].map(crate::quadro::tests::Bench::bytes)
+    );
+    bench.wrote();
+    assert_eq!(step(&mut f, &mut bench, now).len(), 1);
+    assert_eq!(lines(&f, "is on profile 3"), 1);
+    for time in 2..5 {
+        sample_report(&mut f, time, &status_report());
+        assert_eq!(step(&mut f, &mut bench, now), []);
+        assert!(bench.idle(), "loaded once");
+    }
+}
+
+#[test]
+fn a_hotkey_reaches_a_quadro_through_a_global_profile_only() {
+    let mut f = fixture();
+    let quiet = &mut f.session.config.play.profiles.profiles[1];
+    quiet.actions = vec![on_quadro(2)];
+    let hotkey = |name: &str, deed| Hotkey {
+        reading: String::new(),
+        id: name.into(),
+        name: name.into(),
+        keys: String::new(),
+        actions: vec![deed],
+    };
+    let direct = hotkey("direct", on_quadro(3));
+    let global = hotkey("global", Deed::GlobalProfile { profile: 2 });
+    let set = |hotkeys| Request::SetHotkeys { hotkeys };
+    let failed = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+    assert!(failed(handle(&mut f, set(vec![direct.clone()])).reply));
+    assert_eq!(
+        handle(&mut f, set(vec![global])).reply,
+        [Event::Done],
+        "as for an OCTO"
+    );
+    // A settings file someone edited.
+    f.session.config.play.hotkeys.push(direct);
+    let press = |f: &mut Fixture, hotkey: &str| {
+        let hotkey = hotkey.into();
+        handle(f, Request::PressHotkey { hotkey }).reply
+    };
+    let mut bench = crate::quadro::tests::Bench::new();
+    for ready in [true, false] {
+        if !ready {
+            bench.silent();
+        }
+        let now = f.start;
+        let reply = press(&mut f, "direct");
+        assert!(
+            matches!(reply.as_slice(), [Event::Failed { message }] if message.contains("Let it choose a global profile")),
+            "{reply:?}"
+        );
+        step(&mut f, &mut bench, now);
+        assert!(bench.idle(), "nothing waits after a direct action");
+    }
+    assert_eq!(press(&mut f, "global"), [Event::Done]);
+    let now = f.start;
+    step(&mut f, &mut bench, now);
+    assert!(bench.idle());
+    bench.sends_readings();
+    step(&mut f, &mut bench, now);
+    bench.read();
+    step(&mut f, &mut bench, now);
+    assert_eq!(bench.loading(), Some(2));
+}
+
+#[test]
+fn a_global_profile_loads_a_quadro_profile_once_the_quadro_sends_readings() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[0].actions = vec![on_quadro(2)];
+    profiles.profiles[1].actions = vec![on_quadro(3), device_profile(2)];
+    let set = |profiles| Request::SetGlobalProfiles { profiles };
+    assert_eq!(handle(&mut f, set(profiles.clone())).reply, [Event::Done]);
+    choose_away(&mut f, 1, false);
+    assert!(!f.session.profile_status().waiting_for_octo);
+
+    let now = f.start;
+    let mut absent = crate::quadro::Watch::default();
+    let mut bench = crate::quadro::tests::Bench::new();
+    absent.load_profiles(&mut f.session, &bench.folders, now);
+    absent.load_profiles(&mut f.session, &bench.folders, now);
+    assert_eq!(lines(&f, "is waiting for QUADRO"), 1);
+
+    assert_eq!(step(&mut f, &mut bench, now), []);
+    bench.end();
+    step(&mut f, &mut bench, now);
+    assert_eq!(bench.loading(), None, "the read failed, so nothing is sent");
+    let later = now + Duration::from_secs(3);
+    step(&mut f, &mut bench, later);
+    choose_away(&mut f, 2, false);
+    bench.read();
+    step(&mut f, &mut bench, later);
+    assert_eq!(bench.loading(), Some(3), "the profile that is active now");
+    assert!(f.session.quadros_to_load().is_empty());
+    assert!(f.session.profile_status().waiting_for_octo && !waits_for_quadro(&f));
+    bench.end();
+    let again = Event::ReadAgain {
+        serial: "00001-00002".into(),
+    };
+    assert_eq!(step(&mut f, &mut bench, later), [again]);
+    assert_eq!(lines(&f, "Could not confirm profile 3"), 1);
+    assert!(f.port.log.is_empty(), "the OCTO got nothing");
+}
+
+#[test]
+fn a_quadro_profile_that_waits_is_dropped_by_another_choice_and_blocked_by_safe_mode() {
+    let mut f = fixture();
+    let profiles = &mut f.session.config.play.profiles.profiles;
+    profiles[0].actions = vec![on_quadro(2)];
+    profiles[1].actions = Vec::new();
+    let waiting = |f: &Fixture| f.session.quadros_to_load().len();
+    choose_away(&mut f, 1, false);
+    assert_eq!(waiting(&f), 1);
+    f.session.config.service.maintenance = true;
+    assert_eq!(waiting(&f), 0);
+    f.session.config.service.maintenance = false;
+    for block in [
+        |f: &mut Fixture, on| f.session.config.service.safe_mode = on,
+        |f: &mut Fixture, on: bool| f.session.config.service.monitor.quadro = !on,
+    ] {
+        block(&mut f, true);
+        assert_eq!(waiting(&f), 0);
+        assert_eq!(f.session.quadro_profile("00001-00002"), None);
+        block(&mut f, false);
+        assert_eq!(waiting(&f), 1);
+    }
+    f.session.stand_by(true);
+    assert_eq!(waiting(&f), 0);
+    assert!(waits_for_quadro(&f), "it loads after standby");
+    f.session.stand_by(false);
+    assert_eq!(f.session.quadro_profile("00001-00002"), Some(2));
+    f.session.quadro_profile_chosen("00001-00002");
+    assert_eq!(waiting(&f), 0, "chosen by hand");
+    assert!(!waits_for_quadro(&f));
+    choose_away(&mut f, 1, true);
+    assert_eq!(waiting(&f), 1);
+    choose_away(&mut f, 2, false);
+    assert_eq!(waiting(&f), 0);
+    choose_away(&mut f, 1, false);
+    assert!(waits_for_quadro(&f));
+    f.session.config.service.monitor.quadro = false;
+    assert!(!waits_for_quadro(&f), "switched off");
+    choose_away(&mut f, 2, false);
+    choose_away(&mut f, 1, false);
+    assert_eq!(waiting(&f), 0);
+}
+
+#[test]
+fn an_action_names_a_quadro_by_a_serial_number_that_can_exist() {
+    let mut f = fixture();
+    for (serial, taken) in [
+        ("quadro/00001-00002", true),
+        ("quadro/", false),
+        ("quadro/../x", false),
+        ("quadro/abc", false),
+        ("quadro/99999-99999", false),
+        ("quadro/1-2", false),
+        ("quadro/00001-00002-00003", false),
+        ("quadro/+0001-00002", false),
+        ("other/00001-00002", false),
+    ] {
+        let mut profiles = GlobalProfiles::default();
+        profiles.profiles[0].actions = vec![Deed::DeviceProfile {
+            profile: 1,
+            serial: serial.into(),
+        }];
+        let reply = handle(&mut f, Request::SetGlobalProfiles { profiles }).reply;
+        assert_eq!(reply == [Event::Done], taken, "{serial}");
+    }
+}

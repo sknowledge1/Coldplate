@@ -1,4 +1,5 @@
 mod profiles;
+mod rules;
 mod undo;
 pub(crate) mod write;
 
@@ -12,19 +13,23 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::{Feed, Monitor};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{Part, Target};
-use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
+use coldplate_ipc::quadro::{Part, Target, records, sensors_of_fans, shown_as, suits_a_fan};
+use coldplate_ipc::{Event, HostSensorInfo, Request, Unit, hex};
 use coldplate_proto::quadro::{
-    Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
-    USB_PRODUCT_ID,
+    Fan, Names, Overrides, STATUS_REPORT_ID, Settings, SoftwareSensor, SoftwareValues, Status,
+    TemperatureSensor, USB_PRODUCT_ID,
 };
 use coldplate_proto::versions::{self, Look};
 
 use crate::profiles::ProfileStore;
 use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
 use crate::reviews::{NOBODY, Reviews};
+use crate::session::quadro_overrides::Held;
 
 const STALE: Duration = Duration::from_secs(10);
+const READ_AGAIN: Duration = Duration::from_secs(5);
+/// The client number of the reads for the software sensors.
+const FEEDS: u64 = u64::MAX - 3;
 
 /// How long after its write a loaded profile may still appear in the status, which comes every second.
 const LOAD_SHOWS: Duration = Duration::from_secs(5);
@@ -44,6 +49,20 @@ pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
     slots().map(move |slot| source.info(slot))
 }
 
+/// With the units the QUADRO reports for its software sensors.
+pub fn sensors_in(
+    serial: &str,
+    units: [Unit; SoftwareSensor::COUNT],
+) -> impl Iterator<Item = HostSensorInfo> + use<> {
+    slots().zip(sensors(serial)).map(move |(slot, info)| {
+        let unit = match slot {
+            Slot::Software(index) => units[index],
+            _ => info.unit,
+        };
+        HostSensorInfo { unit, ..info }
+    })
+}
+
 pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
     slots().map(move |slot| {
         let status = status?;
@@ -51,7 +70,8 @@ pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
             Slot::Temperature(index) => Some(i64::from(status.temperatures[index]?.0)),
             Slot::Software(index) => {
                 let value = status.software_sensors[index]?;
-                (status.software_units[index] == 3).then_some(i64::from(value.0))
+                let (_, places) = shown_as(status.software_units[index])?;
+                Some(i64::from(value.0) * 10_i64.pow(2 - places))
             }
             Slot::Flow(_) => Some(i64::from(status.flow_decilitres_per_hour) * 10),
             Slot::Supply => Some(i64::from(status.supply_centivolts)),
@@ -181,6 +201,15 @@ impl Report {
                     serial, profile, ..
                 },
             ) => profiles::load(&folders.profiles_of(serial), *profile).map(Self::Settings),
+            (
+                Self::Settings(s),
+                Request::SetQuadroLed {
+                    controller,
+                    before,
+                    after,
+                    ..
+                },
+            ) => records::replaced(s, *controller, [before, after], previous).map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }
@@ -242,6 +271,8 @@ struct Reader {
     found: Found,
     feed: Option<(Arc<Monitor>, Feed)>,
     feed_problem: String,
+    /// The overrides this QUADRO was sent last, since it was found or restarted.
+    sent: Option<Overrides>,
     hid: Option<Arc<Monitor>>,
     last: Instant,
     status: Option<Status>,
@@ -253,6 +284,14 @@ struct Reader {
     loaded: Vec<u8>,
     /// Until when, once the write has ended.
     loaded_until: Option<Instant>,
+    /// The settings as last read or written on this connection.
+    settings: Option<Settings>,
+    /// A value waits until it is known which software sensors the fans use.
+    unsure: bool,
+    asked: Option<Instant>,
+    /// The unit each software sensor was reported with last.
+    units: [Unit; SoftwareSensor::COUNT],
+    new_units: bool,
 }
 
 impl Reader {
@@ -261,6 +300,7 @@ impl Reader {
             found: found.clone(),
             feed: None,
             feed_problem: String::new(),
+            sent: None,
             hid: None,
             last: Instant::now(),
             status: None,
@@ -270,14 +310,68 @@ impl Reader {
             reviews: Reviews::default(),
             loaded: Vec::new(),
             loaded_until: None,
+            settings: None,
+            unsure: false,
+            asked: None,
+            units: [Unit::Celsius; SoftwareSensor::COUNT],
+            new_units: false,
         }
     }
 
     fn invalidate(&mut self) {
         self.feed = None;
         self.feed_problem.clear();
+        self.sent = None;
         self.reviews = Reviews::default();
         self.loaded.clear();
+        self.settings = None;
+        self.asked = None;
+    }
+
+    /// Leaves out what a fan would take for a wrong temperature. It then runs at its fallback power.
+    fn safe_values(
+        &mut self,
+        wanted: &SoftwareValues,
+        writing: Option<&Writing>,
+    ) -> SoftwareValues {
+        let mut values = *wanted;
+        let unsafe_for_fans = |code| !suits_a_fan(code);
+        self.unsure = false;
+        if !values.iter().flatten().any(|v| unsafe_for_fans(v.code)) {
+            return values;
+        }
+        self.unsure = self.settings.is_none();
+        let change = writing.map(|writing| &writing.change);
+        let reports = change.into_iter().flat_map(|c| [&c.original, &c.after]);
+        let written = reports.filter_map(|report| match report {
+            Report::Settings(settings) => Some(settings),
+            Report::Names(_) => None,
+        });
+        let used: BTreeSet<_> = written
+            .chain(&self.settings)
+            .flat_map(sensors_of_fans)
+            .map(SoftwareSensor::index)
+            .collect();
+        for (index, value) in values.iter_mut().enumerate() {
+            if (self.unsure || used.contains(&index))
+                && value.is_some_and(|value| unsafe_for_fans(value.code))
+            {
+                *value = None;
+            }
+        }
+        values
+    }
+
+    fn note_units(&mut self, status: &Status) {
+        let shown = status.software_sensors.iter().zip(status.software_units);
+        for (unit, (value, code)) in self.units.iter_mut().zip(shown) {
+            if let Some((new, _)) = value.and(shown_as(code))
+                && new != *unit
+            {
+                *unit = new;
+                self.new_units = true;
+            }
+        }
     }
 
     fn still(&mut self, status: &Status, now: Instant) -> bool {
@@ -322,15 +416,18 @@ impl Reader {
         self.status.as_ref().map(Target::from_status)
     }
 
-    fn send(&mut self, session: &crate::session::Session) -> std::io::Result<()> {
-        let Some((reserved, values)) = self
-            .hid
-            .clone()
-            .zip(self.target().and_then(|t| session.quadro_values(&t)))
-        else {
+    fn send(
+        &mut self,
+        session: &crate::session::Session,
+        writing: Option<&Writing>,
+    ) -> std::io::Result<()> {
+        let wanted = self.target().and_then(|t| session.quadro_values(&t));
+        let Some((reserved, wanted)) = self.hid.clone().zip(wanted) else {
             self.feed = None;
+            self.unsure = false;
             return Ok(());
         };
+        let values = self.safe_values(wanted, writing);
         let empty = values.iter().all(Option::is_none);
         if self.feed.is_none() && empty {
             return Ok(());
@@ -343,10 +440,35 @@ impl Reader {
             clippy::disallowed_methods,
             reason = "the service's one way to feed a QUADRO's software sensors"
         )]
-        feed.send(values)?;
+        feed.send(&values)?;
         if empty {
             self.feed = None;
         }
+        Ok(())
+    }
+
+    /// Once for every change. The QUADRO keeps them by itself.
+    fn send_overrides(&mut self, wanted: Overrides) -> std::io::Result<()> {
+        let Some(reserved) = self.hid.clone() else {
+            return Ok(());
+        };
+        if self.sent == Some(wanted) {
+            return Ok(());
+        }
+        let claimed;
+        let feed = match &self.feed {
+            Some((_, feed)) => feed,
+            None => {
+                claimed = (reserved, Feed::claim(&self.found)?);
+                &claimed.1
+            }
+        };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to override the outputs of a QUADRO"
+        )]
+        feed.send_overrides(&wanted)?;
+        self.sent = Some(wanted);
         Ok(())
     }
 
@@ -408,6 +530,7 @@ impl Reader {
                 self.invalidate();
             }
             self.last = now;
+            self.note_units(&status);
             self.status = Some(status);
             self.new_status = true;
             self.listed = true;
@@ -514,6 +637,12 @@ fn asked(request: &Request) -> Option<Asked<'_>> {
             read,
             ..
         }
+        | Request::SetQuadroLed {
+            serial,
+            query,
+            read,
+            ..
+        }
         | Request::KeepQuadroProfile {
             serial,
             query,
@@ -567,6 +696,7 @@ pub(crate) struct Watch {
     left: BTreeSet<u64>,
     /// Answers that need nothing from the device.
     ready: Vec<(u64, Event)>,
+    rules: rules::Rules,
 }
 
 impl Watch {
@@ -583,18 +713,28 @@ impl Watch {
 
     pub fn feed(&mut self, session: &mut crate::session::Session) -> bool {
         let mut changed = false;
-        for reader in self.readers.values_mut() {
-            let problem = match reader.send(session) {
-                Ok(()) => String::new(),
-                Err(error) => {
-                    reader.feed = None;
-                    let name = Source::quadro(&reader.found.serial).name;
-                    trf(
-                        "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
-                        &[&name, &error],
-                    )
-                }
-            };
+        for (serial, reader) in &mut self.readers {
+            let writing = self.jobs.get(serial).and_then(|job| job.writing.as_ref());
+            let mut problem = String::new();
+            let name = Source::quadro(serial).name;
+            if let Err(error) = reader.send(session, writing) {
+                problem = trf(
+                    "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
+                    &[&name, &error],
+                );
+                reader.feed = None;
+            }
+            let wanted = reader
+                .target()
+                .and_then(|t| session.quadro_overrides(&t.serial).copied());
+            if let Some(Err(error)) = wanted.map(|wanted| reader.send_overrides(wanted)) {
+                // i18n: {0} is a QUADRO, {1} the system error
+                problem = trf(
+                    "Cannot send the overrides to {0}. Its fans and pumps keep the last ones. Check USB access and close other programs using the interface. {1}",
+                    &[&name, &error],
+                );
+                reader.feed = None;
+            }
             if reader.feed_problem != problem {
                 if !problem.is_empty() {
                     session.note(&problem);
@@ -604,6 +744,69 @@ impl Watch {
             }
         }
         changed
+    }
+
+    /// Reads the settings where a value waits to know which software sensors the fans use.
+    pub fn read_for_feeds(&mut self, folders: &Folders, now: Instant) {
+        let mut asking = Vec::new();
+        for (serial, reader) in &mut self.readers {
+            let soon = |at| now.saturating_duration_since(at) < READ_AGAIN;
+            if !reader.unsure || reader.settings.is_some() || reader.asked.is_some_and(soon) {
+                continue;
+            }
+            reader.asked = Some(now);
+            asking.push(serial.clone());
+        }
+        for serial in asking {
+            let read = Request::ReadQuadroSettings { serial, query: 0 };
+            // Without an answer, the value stays missing until the next try.
+            let _ = self.settings(&read, FEEDS, folders);
+        }
+    }
+
+    /// Whether a software sensor has a new unit since the last call.
+    pub fn new_units(&mut self) -> bool {
+        let mut new = false;
+        for reader in self.readers.values_mut() {
+            new |= std::mem::take(&mut reader.new_units);
+        }
+        new
+    }
+
+    /// What each QUADRO was sent, and what it reports itself.
+    pub fn held(&self) -> BTreeMap<String, Held> {
+        let held = self.readers.iter().filter_map(|(serial, reader)| {
+            let status = reader.status.as_ref()?;
+            let reported = status.fans.map(|fan| fan.overridden);
+            let reported = reported
+                .iter()
+                .all(Option::is_some)
+                .then(|| reported.map(Option::unwrap_or_default));
+            let sent = reader.sent;
+            Some((serial.clone(), Held { sent, reported }))
+        });
+        held.collect()
+    }
+
+    /// Nothing updates the linked overrides from now on, so none of them may keep a fan slow.
+    pub fn let_go(&mut self, session: &mut crate::session::Session) {
+        for (serial, reader) in &mut self.readers {
+            let Some(sent) = reader.sent else { continue };
+            let released = session.quadro_release(serial, sent);
+            if released == sent {
+                continue;
+            }
+            let name = Source::quadro(serial).name;
+            session.note(&match reader.send_overrides(released) {
+                // i18n: a line of the event log; {0} is a QUADRO
+                Ok(()) => trf("Sent a release of linked overrides to {0}", &[&name]),
+                // i18n: a line of the event log; {0} is a QUADRO, {1} says what went wrong
+                Err(error) => trf(
+                    "Linked overrides may still slow fans of {0}. Releasing them failed: {1}",
+                    &[&name, &error],
+                ),
+            });
+        }
     }
 
     pub fn look(&mut self, nodes: &[Found], on: bool) -> bool {
@@ -949,6 +1152,17 @@ impl Watch {
             } else {
                 Err(failed())
             };
+            if let Some(reader) = &mut reader
+                && job.kind == Kind::Settings
+            {
+                match &result {
+                    Ok(((Report::Settings(settings), _), _)) => {
+                        reader.settings = Some(settings.clone());
+                    }
+                    _ if job.writing.is_some() => reader.settings = None,
+                    _ => {}
+                }
+            }
             if let Ok(((Report::Settings(settings), _), _)) = &result
                 && let Err(problem) = profiles::fill(&job.folders.profiles_of(&serial), settings)
             {
@@ -1081,11 +1295,20 @@ impl Watch {
         for client in left {
             self.left(client);
         }
+        let own = answers.extract_if(.., |(client, _)| *client == rules::RULES);
+        self.rules.answers.extend(own.map(|(_, event)| event));
+        answers.retain(|(client, _)| *client != FEEDS);
         answers
     }
 
     pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
+        self.listed.iter().flat_map(|serial| {
+            let reader = self.readers.get(serial);
+            let units = reader.map_or([Unit::Celsius; SoftwareSensor::COUNT], |reader| {
+                reader.units
+            });
+            sensors_in(serial, units)
+        })
     }
 
     pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
@@ -1112,7 +1335,7 @@ impl Watch {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -1399,6 +1622,109 @@ mod tests {
         (watch, serial)
     }
 
+    /// A QUADRO that sends readings but cannot be read, with four stored profiles.
+    pub(crate) struct Bench {
+        pub watch: Watch,
+        pub folders: Folders,
+        serial: String,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Bench {
+        pub fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let (watch, serial) = connected(folder.path());
+            let folders = folders(folder.path());
+            let now = settings().with_profile(1).unwrap();
+            profiles::fill(&folders.profiles_of(&serial), &now).unwrap();
+            Self {
+                watch,
+                folders,
+                serial,
+                _folder: folder,
+            }
+        }
+
+        /// Before the first live reading, with settings from earlier that must not be used.
+        pub fn silent(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.status = None;
+            let old = Report::Settings(preset(&settings(), 9000).with_profile(1).unwrap());
+            let reviews = &mut reader.reviews;
+            reviews.remember(rules::RULES, Kind::Settings, 1, (old, None));
+        }
+
+        pub fn sends_readings(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.last = Instant::now();
+            reader.status = Some(Status {
+                profile: Some(1),
+                firmware: 1033,
+                ..Status::default()
+            });
+        }
+
+        pub fn idle(&self) -> bool {
+            self.watch.jobs.is_empty()
+        }
+
+        /// The bytes the QUADRO had and the bytes it is about to get.
+        pub fn change(&self) -> [Vec<u8>; 2] {
+            let change = &self.watch.jobs[&self.serial]
+                .writing
+                .as_ref()
+                .unwrap()
+                .change;
+            [&change.original, &change.after].map(|report| report.bytes().to_vec())
+        }
+
+        /// The bytes [`Bench::read`] answers with, or those stored as a profile.
+        pub fn bytes(profile: u8) -> Vec<u8> {
+            let bytes = settings().with_profile(profile).unwrap();
+            bytes.as_report().to_vec()
+        }
+
+        /// Ends the write that runs, as if the QUADRO had taken and saved it.
+        pub fn wrote(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            let writing = job.writing.unwrap();
+            let report = Ok(hex::encode(writing.change.after.bytes()));
+            let answer = Kind::Settings.reply(&self.serial, writing.last, report, None);
+            self.watch.ready.push((writing.client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// Ends the read that runs, as if the QUADRO had answered it.
+        pub fn read(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            assert!(job.writing.is_none());
+            let (&client, &query) = job.clients.first_key_value().unwrap();
+            let now = settings().with_profile(1).unwrap();
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            let answer = (Report::Settings(now.clone()), None);
+            reader
+                .reviews
+                .remember(client, Kind::Settings, query, answer);
+            let report = Ok(hex::encode(now.as_report()));
+            let answer = Kind::Settings.reply(&self.serial, query, report, None);
+            self.watch.ready.push((client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// The profile that is being written, or nothing while no job runs or it reads.
+        pub fn loading(&self) -> Option<u8> {
+            let job = self.watch.jobs.get(&self.serial)?;
+            job.writing.as_ref()?.change.after.profile()
+        }
+
+        pub fn end(&mut self) {
+            while !self.watch.jobs[&self.serial].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            assert!(self.watch.settings_answers().is_empty());
+        }
+    }
+
     fn stored(answers: &[(u64, Event)]) -> Vec<coldplate_ipc::quadro::Profile> {
         match answers {
             [
@@ -1432,7 +1758,10 @@ mod tests {
         let first = stored(&ask(&mut watch, &list).unwrap());
         let odd = folders.profiles_of("00001-00003");
         profiles::fill(&odd, &settings()).unwrap();
-        let odd = profiles::list(&odd);
+        let mut odd = profiles::list(&odd);
+        for (odd, first) in odd.iter_mut().zip(&first) {
+            odd.saved_at = first.saved_at;
+        }
         assert_eq!(odd, first, "also from a device that names no profile");
         for (number, profile) in (1..).zip(&first) {
             let own = now.with_profile(number).unwrap();
@@ -1578,6 +1907,43 @@ mod tests {
     }
 
     #[test]
+    fn an_led_record_changes_its_seventy_bytes_and_comes_back_whole() {
+        use coldplate_proto::octo::{Effect, LED_RECORD_LEN};
+        let folder = tempfile::tempdir().unwrap();
+        let folders = folders(folder.path());
+        let now = settings();
+        let led = coldplate_proto::quadro::LedController::from_number(3).unwrap();
+        let old = now.led(led);
+        let new = Effect::Rain.defaults(0, 0, 15);
+        let set = |before: &[u8], after: &[u8]| Request::SetQuadroLed {
+            serial: "00001-00002".to_owned(),
+            read: 7,
+            query: 8,
+            controller: 3,
+            before: hex::encode(before),
+            after: hex::encode(after),
+        };
+        let (old, new) = (old.to_bytes(), new.to_bytes());
+        let live = Report::Settings(now);
+        let after = live.edit(&set(&old, &new), None, &folders).unwrap();
+        let start = 0x18D + 2 * LED_RECORD_LEN;
+        let mut wanted = live.bytes()[..0x3BF].to_vec();
+        wanted[start..start + LED_RECORD_LEN].copy_from_slice(&new);
+        assert_eq!(after.bytes()[..0x3BF], wanted);
+        assert!(after.edit(&set(&old, &new), None, &folders).is_err());
+        let back = after.edit(&set(&new, &old), Some(&live), &folders);
+        assert_eq!(back.unwrap().bytes(), live.bytes());
+        assert!(matches!(
+            refusal(&set(&old, &new), String::new()),
+            Some(Event::QuadroSettings {
+                query: 8,
+                report: Err(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn a_loaded_profile_in_the_status_does_not_end_the_connection() {
         let folder = tempfile::tempdir().unwrap();
         let (mut watch, serial) = connected(folder.path());
@@ -1670,6 +2036,97 @@ mod tests {
         let answers = told(&run.watch.finish());
         let numbers: Vec<_> = answers.iter().map(|answer| (answer.0, answer.1)).collect();
         assert_eq!(numbers, [(1, 8), (1, 9)], "both are answered at the end");
+    }
+
+    #[test]
+    fn a_fan_never_gets_a_speed_as_its_temperature() {
+        let value = |raw, code| Some(coldplate_proto::quadro::SoftwareValue { raw, code });
+        let mut wanted = SoftwareValues::default();
+        wanted[0] = value(1200, 4);
+        wanted[1] = value(3300, 5);
+        wanted[2] = value(65, 7);
+        let mut waits = wanted;
+        waits[0] = None;
+        waits[2] = None;
+        let mut first = wanted;
+        first[0] = None;
+        let follows = |source| {
+            let mut settings = settings();
+            settings
+                .set("fan1.source".parse().unwrap(), source)
+                .unwrap();
+            settings
+        };
+
+        let mut run = Running::new();
+        let reader = run.watch.readers.get_mut(SERIAL).unwrap();
+        assert_eq!(reader.safe_values(&wanted, None), waits, "not known yet");
+        assert!(reader.unsure);
+        reader.settings = Some(follows(5));
+        assert_eq!(reader.safe_values(&wanted, None), first);
+        assert!(!reader.unsure);
+        reader.settings = Some(follows(6));
+        assert_eq!(reader.safe_values(&wanted, None), wanted, "a percentage");
+
+        // A fan takes the sensor with a change that is on its way.
+        let job = run.watch.jobs.get_mut(SERIAL).unwrap();
+        let writing = job.writing.as_mut().unwrap();
+        writing.change.after = Report::Settings(follows(5));
+        assert_eq!(reader.safe_values(&wanted, job.writing.as_ref()), first);
+
+        run.watch.invalidate();
+        let reader = run.watch.readers.get_mut(SERIAL).unwrap();
+        assert_eq!(reader.safe_values(&wanted, None), waits, "after a restart");
+    }
+
+    #[test]
+    fn the_settings_are_read_for_a_value_that_waits_and_kept_from_every_answer() {
+        let mut run = Running::new();
+        run.write(1);
+        let saved = run.saved(3000, None);
+        run.end(Ok(saved));
+        let reader = run.watch.readers.get_mut(SERIAL).unwrap();
+        assert_eq!(reader.settings, Some(preset(&settings(), 3000)));
+
+        reader.settings = None;
+        reader.unsure = true;
+        let folders = folders(run.folder.path());
+        let now = Instant::now();
+        run.watch.read_for_feeds(&folders, now);
+        assert!(run.watch.jobs.contains_key(SERIAL));
+        run.replace_worker(Err("gone".into()));
+        assert!(run.watch.settings_answers().is_empty(), "nobody asked");
+        run.watch.read_for_feeds(&folders, now);
+        assert!(run.watch.jobs.is_empty(), "not again at once");
+        run.watch.read_for_feeds(&folders, now + READ_AGAIN);
+        assert!(run.watch.jobs.contains_key(SERIAL));
+    }
+
+    #[test]
+    fn a_software_sensor_shows_the_unit_the_quadro_reports() {
+        let mut status = Status::parse(&status()).unwrap();
+        status.software_sensors[0] = Some(coldplate_proto::quadro::Temperature(1200));
+        status.software_units[0] = 4;
+        status.software_sensors[1] = Some(coldplate_proto::quadro::Temperature(1234));
+        status.software_units[1] = 6;
+        status.software_sensors[2] = None;
+        let mut run = Running::new();
+        run.watch.listed = vec![SERIAL.to_owned()];
+        let reader = run.watch.readers.get_mut(SERIAL).unwrap();
+        reader.note_units(&status);
+        status.software_sensors[1] = None;
+        status.software_units[1] = 0;
+        reader.note_units(&status);
+        assert!(run.watch.new_units());
+        assert!(!run.watch.new_units());
+        let shown: Vec<_> = run.watch.sensors().zip(values(Some(&status))).collect();
+        let slot = |key: &str| {
+            let (info, value) = shown.iter().find(|(info, _)| info.id.ends_with(key))?;
+            Some((info.unit, *value))
+        };
+        assert_eq!(slot("/soft1"), Some((Unit::Rpm, Some(120_000))));
+        assert_eq!(slot("/soft2"), Some((Unit::LitrePerHour, None)), "as last");
+        assert_eq!(slot("/soft3"), Some((Unit::Celsius, None)));
     }
 
     #[test]

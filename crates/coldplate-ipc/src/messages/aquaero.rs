@@ -137,6 +137,16 @@ enum Request {
         serial: String,
         query: u32,
     },
+    ReadAquaeroNames {
+        serial: String,
+        query: u32,
+    },
+    WriteAquaeroNames {
+        serial: String,
+        read: u32,
+        query: u32,
+        names: std::collections::BTreeMap<String, String>,
+    },
 }
 
 enum Event {

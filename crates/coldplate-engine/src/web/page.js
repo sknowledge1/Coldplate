@@ -2246,6 +2246,8 @@ function globalPart(profile, number) {
           ),
         )
       : null,
+    // i18n: what a global profile does when it becomes active; {0} is the number of a device profile, {1} a device such as QUADRO 1a2b3c
+    profile.quadros.map((quadro) => note(trf("Loads profile {0} of {1}", quadro.profile, quadro.name))),
   );
 }
 

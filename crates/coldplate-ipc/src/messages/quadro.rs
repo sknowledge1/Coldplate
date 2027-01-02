@@ -1,3 +1,7 @@
+pub const QUADRO_OVERRIDES_SINCE: u32 = 83;
+pub const QUADRO_SENSOR_UNITS_SINCE: u32 = 83;
+pub const QUADRO_WIDE_SCALE_SINCE: u32 = 83;
+pub const QUADRO_LED_RECORDS_SINCE: u32 = 83;
 pub const QUADRO_PROFILES_SINCE: u32 = 83;
 pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
@@ -54,10 +58,39 @@ enum Request {
         query: u32,
         profile: u8,
     },
+    /// Replaces one LED controller's record, both as hex. Answered like a change of the settings.
+    SetQuadroLed {
+        serial: String,
+        read: u32,
+        query: u32,
+        controller: u8,
+        before: String,
+        after: String,
+    },
+    /// Channels 1 to 4 are the fans, 5 is the LED strip.
+    SetQuadroOverride {
+        serial: String,
+        channel: u8,
+        settings: FanOverride,
+    },
+    /// Links the chosen parts to input values, and makes those that are missing.
+    LinkQuadroOverride {
+        serial: String,
+        channel: u8,
+        /// What the output is called, for the names of the input values.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        input_offset: bool,
+        output_offset: bool,
+        output_scale: bool,
+    },
     SetQuadroFeeds {
         target: quadro::Target,
         before: Vec<quadro::Feed>,
         after: Vec<quadro::Feed>,
+        /// The sources that do not fit the lists above. Without this, they stay.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wide: Option<quadro::WideChange>,
     },
 }
 
@@ -87,5 +120,16 @@ enum Event {
         serial: String,
         query: u32,
         result: Result<Vec<quadro::Profile>, String>,
+    },
+    QuadroOverrides {
+        serial: String,
+        /// Of the four fans, then of the LED strip.
+        overrides: Vec<FanOverride>,
+        /// What Coldplate sent since this QUADRO was connected.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sent: Option<Vec<quadro::Overriding>>,
+        /// What the QUADRO says about its fans. Nobody has confirmed what it means.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reported: Option<Vec<quadro::Overriding>>,
     },
 }

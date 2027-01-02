@@ -100,7 +100,8 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
         coldplate_proto::aquaero::USB_PRODUCT_ID => &[
             (DeviceView::Sensors, SENSORS),
             (DeviceView::Controllers, CONTROLLERS),
-            (DeviceView::Fans, OUTPUTS),
+            (DeviceView::Fans, FANS),
+            (DeviceView::Outputs, OUTPUTS),
             (DeviceView::Missing, PUMPS),
             (DeviceView::Missing, USER_INTERFACE),
             (DeviceView::Missing, INFORMATION_PAGES),

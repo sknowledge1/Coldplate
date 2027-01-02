@@ -1,3 +1,5 @@
+use coldplate_proto::octo::CurvePoint;
+
 use super::*;
 
 pub(super) fn input(id: &str) -> InputValue {
@@ -544,6 +546,7 @@ fn a_stop_releases_only_linked_parts_that_lower_a_fan() {
             };
         }
         config[2].output_scale = 0.4;
+        config[2].input_offset = -5.0;
         let mut held = [Override::NONE; OVERRIDE_CHANNELS];
         held[0] = Override {
             input_offset: -500,
@@ -551,11 +554,12 @@ fn a_stop_releases_only_linked_parts_that_lower_a_fan() {
             output_scale: 300,
         };
         held[1] = Override {
-            input_offset: 0,
+            input_offset: 500,
             output_offset: 1000,
             output_scale: 1500,
         };
         held[2].output_scale = 400;
+        held[2].input_offset = -500;
         held[FIRST_STRIP_CHANNEL].output_scale = 300;
         f.session.config.play.overrides = config;
         let shown = if unseen {
@@ -569,8 +573,7 @@ fn a_stop_releases_only_linked_parts_that_lower_a_fan() {
         f.port.fail_overrides = fails;
         f.session.finish(Some(&mut f.port));
         let mut released = held;
-        released[0].output_offset = 0;
-        released[0].output_scale = 1000;
+        released[0] = Override::NONE;
         (f.port.overrides, released)
     };
     for unseen in [false, true] {
@@ -579,6 +582,47 @@ fn a_stop_releases_only_linked_parts_that_lower_a_fan() {
         assert!(stopped(1016, unseen, false).0.is_empty());
         assert!(stopped(1017, unseen, true).0.is_empty());
     }
+}
+
+#[test]
+fn a_stop_keeps_a_linked_input_offset_only_where_it_speeds_up_a_fan() {
+    let rising = |point: i32| 3000 + 100 * point;
+    let falling = |point: i32| 6000 - 100 * point;
+    let mixed = |point: i32| 3000 + 100 * (point - 8).abs();
+    let stopped = |mode: i32, power: &dyn Fn(i32) -> i32, demand: u16| {
+        let mut f = fixture();
+        let fan = Fan::from_number(1).unwrap();
+        let settings = &mut f.session.device.as_mut().unwrap().settings;
+        settings.set(Setting::Mode(fan), mode).unwrap();
+        for (point, at) in CurvePoint::all().zip(0..) {
+            for (setting, value) in [
+                (Setting::CurveTemperature(fan, point), 2000 + 100 * at),
+                (Setting::CurvePower(fan, point), power(at)),
+            ] {
+                settings.set(setting, value).unwrap();
+            }
+        }
+        f.session.config.play.overrides = vec![FanOverride {
+            linked: true,
+            input_source: "host/input/level".into(),
+            ..FanOverride::default()
+        }];
+        let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+        held[0].input_offset = -500;
+        f.session.reading.0 = Some(Status::parse(&status_at(demand, &held)).unwrap());
+        f.session.finish(Some(&mut f.port));
+        f.port.overrides
+    };
+    let released = [[Override::NONE; OVERRIDE_CHANNELS]];
+    let (preset, target, curve, follows) = (0, 1, 2, 4);
+    for mode in [preset, target, follows] {
+        assert_eq!(stopped(mode, &falling, 4000), released, "mode {mode}");
+    }
+    assert_eq!(stopped(curve, &rising, 4000), released);
+    assert_eq!(stopped(curve, &mixed, 4000), released);
+    assert_eq!(stopped(curve, &|_| 4000, 4000), released);
+    assert!(stopped(curve, &falling, 4000).is_empty());
+    assert_eq!(stopped(curve, &falling, 0), released);
 }
 
 #[test]

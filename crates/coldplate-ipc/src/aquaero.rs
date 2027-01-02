@@ -20,9 +20,11 @@ mod fans;
 mod feeds;
 mod moves;
 mod names;
+mod page;
 mod software;
 mod source;
 mod start;
+mod stored;
 
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
@@ -31,9 +33,11 @@ pub use changes::{GATHER, Outbox};
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
+pub use page::{Answer, Page, Undo, Unit};
 pub use software::{SoftwareChange, SoftwareEdit};
 pub use source::{SourceChange, SourceEdit};
 pub use start::{StartChange, StartEdit, parse_start};
+pub use stored::{DeviceName, DeviceNames, NameDifferences, placed};
 
 use controllers::temperature_hundredths;
 pub use controllers::{
@@ -104,6 +108,9 @@ pub struct Snapshot {
     /// The active profile, counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<u8>,
+    /// Only after a request for the names on the aquaero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Box<DeviceNames>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +231,7 @@ impl Snapshot {
             report: Some(hex::encode(settings.as_report())),
             previous_report: None,
             profile: None,
+            names: None,
         })
     }
 
@@ -240,10 +248,30 @@ impl Snapshot {
         whole(self.report.as_deref()?)
     }
 
+    /// The settings from before everything since the last save.
+    pub fn previous_settings(&self) -> Option<Settings> {
+        whole(self.previous_report.as_deref()?)
+    }
+
+    /// The same aquaero with other settings, as a page shows a change that is still on its way.
+    pub fn with_settings(&self, settings: &Settings) -> Result<Self, String> {
+        let Self {
+            outputs,
+            controllers,
+            report,
+            ..
+        } = Self::read(self.status, settings)?;
+        Ok(Self {
+            outputs,
+            controllers,
+            report,
+            ..self.clone()
+        })
+    }
+
     /// What takes back everything since the last save.
     pub fn undo(&self) -> Option<Vec<SettingChange>> {
-        let before = whole(self.previous_report.as_deref()?)?;
-        let changes = self.settings()?.differences(&before);
+        let changes = self.settings()?.differences(&self.previous_settings()?);
         Some(
             changes
                 .into_iter()

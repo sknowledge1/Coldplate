@@ -12,7 +12,7 @@ use coldplate_proto::aquaero::{
 };
 use coldplate_proto::versions;
 
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, listen, print};
+use crate::{CommandResult, STATUS_TIMEOUT, listen, print};
 
 #[derive(clap::Args)]
 pub struct Reader {
@@ -460,13 +460,9 @@ fn model_line(status: &Status) -> String {
         |model| model.name().to_string(),
     );
     // i18n: printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
-    let line = trf(
+    trf(
         "{0}, firmware {1}, structure version {2}",
         &[&model, &status.firmware, &status.structure],
-    );
-    format!(
-        "{line}{}",
-        firmware_note(&versions::AQUAERO, status.firmware)
     )
 }
 

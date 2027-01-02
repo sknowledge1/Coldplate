@@ -14,8 +14,8 @@ use super::settings::{Access, check_connection};
 use super::{Latest, changed, lock, open};
 
 // The Windows software saves about 4.1 s after its last write.
-const AFTER: Duration = Duration::from_secs(4);
-const EARLIEST: Duration = Duration::from_millis(500);
+pub(super) const AFTER: Duration = Duration::from_secs(4);
+pub(super) const EARLIEST: Duration = Duration::from_millis(500);
 
 pub(super) struct Unsaved {
     settings: Settings,
@@ -71,6 +71,13 @@ impl Unsaved {
         } else {
             Step::default()
         }
+    }
+}
+
+/// The next change starts a new undo, because what came before belongs to another profile.
+pub(super) fn end_step(unsaved: &mut Option<Unsaved>) {
+    if let Some(unsaved) = unsaved {
+        unsaved.step = Step::default();
     }
 }
 
@@ -304,6 +311,19 @@ mod tests {
             assert_eq!(save(&kept, early), None);
         }
         assert_eq!(sent.get(), 1);
+    }
+
+    #[test]
+    fn another_profile_ends_the_undo_group_and_keeps_the_save() {
+        let first = unsaved(AFTER, 2).settings;
+        let mut held = Some(unsaved(AFTER, 1));
+        let now = held.as_ref().unwrap().settings.clone();
+        held.as_mut().unwrap().step = Step::default().with(&first);
+        let step = |held: &Option<Unsaved>| held.as_ref().unwrap().step(&now);
+        assert_eq!(step(&held).0.as_ref(), Some(&first));
+        end_step(&mut held);
+        assert_eq!(step(&held).0, None);
+        assert!(held.unwrap().due());
     }
 
     #[test]

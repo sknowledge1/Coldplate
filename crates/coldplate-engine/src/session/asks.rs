@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
+use coldplate_ipc::play::quadro_of;
 use coldplate_ipc::pumps::{Marks, Toggle, confirm_feed, follows_set_power, reads_set_power};
 use coldplate_ipc::{
     Deed, Event, FanOverride, Request, SettingChange, ShownNotice, WebPage, is_pump,
@@ -371,7 +372,7 @@ impl Session {
             edited.colour = Some(colour & 0xFF_FFFF);
         }
         if let Some(loaded) = device_profile {
-            let own = |deed: &Deed| matches!(deed, Deed::DeviceProfile { .. });
+            let own = |deed: &Deed| matches!(deed, Deed::DeviceProfile { serial, .. } if quadro_of(serial).is_none());
             let place = edited.actions.iter().position(own);
             edited.actions.retain(|deed| !own(deed));
             if loaded != 0 {

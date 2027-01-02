@@ -1,4 +1,4 @@
-use super::{Fan, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
+use super::{Fan, Override, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
 use crate::report::{ReportError, check_at_least};
 
 const SERIAL_OFFSET: usize = 0x03;
@@ -28,6 +28,7 @@ pub struct FanStatus {
     pub power_centiwatts: u16,
     pub rpm: u16,
     pub controller_centipercent: Option<u16>,
+    pub overridden: Option<Override>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +93,11 @@ impl Status {
                 rpm: u16_at(base + FAN_RPM),
                 controller_centipercent: has_controllers
                     .then(|| u16_at(controller + CONTROLLER_OUTPUT)),
+                overridden: has_controllers.then(|| Override {
+                    input_offset: u16_at(controller) as i16,
+                    output_offset: u16_at(controller + 2) as i16,
+                    output_scale: u16_at(controller + 4) as i16,
+                }),
             };
         }
         Ok(status)

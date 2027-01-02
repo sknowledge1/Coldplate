@@ -4,6 +4,7 @@ import { ChannelEditor } from "quadro-names.slint";
 import { FanStatus, FanTiles, Mode, Setup } from "quadro-fans.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
+import { StripOverride } from "quadro-overrides.slint";
 import { Sensors } from "quadro-sensors.slint";
 import { Address, BackupComparison, Backups, RestoreCopy } from "quadro-system.slint";
 import { Theme } from "theme.slint";
@@ -124,6 +125,7 @@ export component QuadroSetup inherits VerticalLayout {
         page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
+    if root.lighting && root.ready && App.light-rows.length > 0: StripOverride { }
     if root.details && root.ready && App.setup-comparison == "": Backups {
         folded <=> root.backups-folded;
     }

@@ -8,6 +8,7 @@ mod controllers;
 mod errors;
 mod fans;
 mod moves;
+mod names;
 mod readings;
 mod sensors;
 mod setting;
@@ -18,6 +19,10 @@ mod system;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_curve, is_preset, movable};
+pub use names::{
+    LONGEST_STORED_NAME, NAME_BLOCKS, NAME_PAGES, NAME_REPORT_LEN, NAMES_REPORT_ID, NameError,
+    NamePages, NamePlace, StoredName, StoredNames, names_request,
+};
 pub use start::START_LIMITS;
 
 pub use crate::devices::USB_VENDOR_ID;

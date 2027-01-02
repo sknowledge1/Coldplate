@@ -271,10 +271,6 @@ export component FarbwerkSettings inherits ReviewWorkflow {
         root.setup.saved && !root.dirty ? @tr("Changes applied.") : "";
     spacing: Theme.panel-gap;
 
-    if root.setup.firmware-note != "": DeviceStatus {
-        text: root.setup.firmware-note;
-        problem: true;
-    }
     if root.status != "" || root.restorable: DeviceStatus {
         text: root.status;
         problem: root.failed;
