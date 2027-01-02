@@ -1,12 +1,13 @@
 use std::time::Instant;
 
 use crate::firmware::{Gains, TargetController, on_curve};
+use coldplate_engine::session::quadro_overrides::Held;
 use coldplate_ipc::quadro::{Profile, records};
 use coldplate_ipc::{Request, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::quadro::{
-    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, PROFILE_COUNT, Setting,
-    Settings, Status, Temperature, TemperatureSensor,
+    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, Overrides, PROFILE_COUNT,
+    Setting, Settings, Status, Temperature, TemperatureSensor,
 };
 
 fn lighting(report: &mut [u8], index: u8) {
@@ -209,6 +210,8 @@ pub(super) struct Quadro {
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
     sent: Option<(u64, coldplate_proto::quadro::SoftwareValues)>,
+    /// What was sent last, and what the made-up QUADRO works with.
+    overrides: Option<Overrides>,
 }
 
 impl Quadro {
@@ -238,10 +241,12 @@ impl Quadro {
             targets: Default::default(),
             running: [true; Fan::COUNT],
             sent: None,
+            overrides: None,
         }
     }
 
     pub fn restart(&mut self) {
+        self.overrides = None;
         self.sent = None;
         self.read = None;
         self.names_read = None;
@@ -368,6 +373,7 @@ impl Quadro {
     fn output(&mut self, fan: Fan, status: &Status) -> Option<i32> {
         let get = |key| self.saved.get(key);
         let i = fan.index();
+        let over = self.overrides.unwrap_or_default()[i];
         let source = get(Setting::Source(fan));
         let measured = || {
             match source {
@@ -375,10 +381,10 @@ impl Quadro {
                 5..=12 => status.software_sensors[(source - 5) as usize],
                 _ => None,
             }
-            .map(|t| i32::from(t.0))
+            .map(|t| i32::from(t.0) + i32::from(over.input_offset))
         };
         let result = match get(Setting::Mode(fan)) {
-            0 => get(Setting::PowerPreset(fan)),
+            0 => get(Setting::PowerPreset(fan)) + i32::from(over.input_offset),
             1 => {
                 let gains = Gains {
                     p: get(Setting::FactorP(fan)),
@@ -411,6 +417,8 @@ impl Quadro {
             }
             _ => return None,
         };
+        let sum = (result + i32::from(over.output_offset)).clamp(0, 10000);
+        let result = (sum * i32::from(over.output_scale) / 1000).clamp(0, 10000);
         self.running[i] = result > 0;
         Some(result)
     }
@@ -428,6 +436,19 @@ impl Quadro {
         if let Some(values) = session.quadro_values(&self.target()) {
             self.sent = Some((time, *values));
         }
+    }
+
+    pub fn override_with(&mut self, wanted: Option<&Overrides>) {
+        self.overrides = wanted.copied().or(self.overrides);
+    }
+
+    pub fn held(&self) -> (String, Held) {
+        let shown = self.overrides.unwrap_or_default();
+        let held = Held {
+            sent: self.overrides,
+            reported: Some(std::array::from_fn(|fan| shown[fan])),
+        };
+        (self.serial.clone(), held)
     }
 
     pub fn status(&mut self, time: u64) -> Status {
@@ -496,6 +517,7 @@ impl Quadro {
                 current_milliamps: current,
                 power_centiwatts: current * 12 / 10,
                 controller_centipercent: controller.map(|n| n as u16),
+                overridden: Some(self.overrides.unwrap_or_default()[fan.index()]),
             };
         }
         status

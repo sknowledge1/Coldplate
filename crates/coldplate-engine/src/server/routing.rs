@@ -10,6 +10,8 @@ impl Service {
                 request,
                 Request::SetLeakshieldFeed { .. }
                     | Request::SetQuadroFeeds { .. }
+                    | Request::SetQuadroOverride { .. }
+                    | Request::LinkQuadroOverride { .. }
                     | Request::SetAquaeroFeeds { .. }
                     | Request::SetAquaeroName { .. }
             ) {
@@ -281,6 +283,14 @@ impl Service {
                     message: tr("Wait for live readings from this QUADRO and try again."),
                 }],
             );
+            return true;
+        }
+        if let Request::SetQuadroOverride { serial, .. }
+        | Request::LinkQuadroOverride { serial, .. } = request
+            && self.quadros.target(serial).is_none()
+        {
+            let message = tr("Wait for live readings from this QUADRO and try again.");
+            self.hub.reply(client, &[Event::Failed { message }]);
             return true;
         }
         if let Request::SetAquaeroFeeds {

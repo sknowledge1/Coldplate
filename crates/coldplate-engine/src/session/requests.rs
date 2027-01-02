@@ -811,6 +811,22 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
+            Request::SetQuadroOverride {
+                serial,
+                channel,
+                settings,
+            } => self.set_quadro_override(&serial, channel, settings),
+            Request::LinkQuadroOverride {
+                serial,
+                channel,
+                name,
+                input_offset,
+                output_offset,
+                output_scale,
+            } => {
+                let parts = [input_offset, output_offset, output_scale];
+                self.link_quadro_override(&serial, channel, &name, parts)
+            }
             Request::SetSoftwareSensor { sensor, source, .. } => {
                 self.set_software_sensor(sensor, source, port, now)
             }

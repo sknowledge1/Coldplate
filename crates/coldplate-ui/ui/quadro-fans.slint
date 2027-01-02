@@ -7,6 +7,7 @@ import { ChannelHistory, ModeTiles, QuadroFollowLine } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, FanConfig, FanInput, FanReadings, FanSetup, FollowChoice } from "state.slint";
 import { ChannelField } from "quadro-names.slint";
+import { QuadroOverrideRows } from "quadro-overrides.slint";
 import { SpeedTop } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Toggle, Units, UnitSlider } from "widgets.slint";
 import { Theme } from "theme.slint";
@@ -407,6 +408,8 @@ export component Mode inherits Panel {
             }
         }
     }
+    if root.fan.mode < 3: Separator { }
+    if root.fan.mode < 3: QuadroOverrideRows { channel: App.other-fan; }
 }
 
 component Limits inherits VerticalLayout {

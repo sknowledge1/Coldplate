@@ -4,6 +4,7 @@ use coldplate_ipc::leakshield::{GENERIC_MPS, Input, Sources, Values};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquaero;
+use coldplate_proto::octo::Status;
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
 use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
 
@@ -171,9 +172,10 @@ impl Session {
         })
     }
 
-    pub(super) fn prepare_device_feeds(&mut self, host: &[Option<i64>]) {
+    pub(super) fn prepare_device_feeds(&mut self, status: Option<&Status>, host: &[Option<i64>]) {
         if !self.asleep && !self.standing_by && !self.config.service.safe_mode {
             self.prepare_quadro_feeds(host);
+            self.prepare_quadro_overrides(status, host);
             self.prepare_aquaero_feeds(host);
         }
     }

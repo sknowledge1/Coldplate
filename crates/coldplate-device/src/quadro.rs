@@ -49,6 +49,11 @@ impl Feed {
         let packet = coldplate_proto::quadro::software_sensor_packet(values);
         self.0.bulk_out(0x02, &packet, Duration::from_millis(100))
     }
+
+    pub fn send_overrides(&self, overrides: &coldplate_proto::quadro::Overrides) -> io::Result<()> {
+        let packet = coldplate_proto::quadro::override_packet(overrides);
+        self.0.bulk_out(0x02, &packet, Duration::from_millis(100))
+    }
 }
 
 impl Monitor {

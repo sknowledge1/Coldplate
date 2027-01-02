@@ -1087,6 +1087,7 @@ impl Service {
             self.write_answered(client, event);
         }
         self.quadros.loads_ended(&self.session);
+        self.quadros.let_go(&mut self.session);
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();
@@ -1819,6 +1820,8 @@ impl Service {
                 if self.quadros.feed(&mut self.session) || fed || sent {
                     self.tell_seen();
                 }
+                let held = self.session.quadros_hold(self.quadros.held());
+                self.hub.broadcast(&held);
             }
             Err(error) => self.lose_device(&error),
         }
@@ -2215,6 +2218,7 @@ impl Service {
                     self.tell_seen();
                 }
                 if monitoring.quadro && !self.session.monitor().quadro {
+                    self.quadros.let_go(&mut self.session);
                     self.quadros.invalidate();
                 }
                 let done = outcome.reply.contains(&Event::Done);
