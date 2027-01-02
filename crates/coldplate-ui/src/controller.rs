@@ -2915,12 +2915,6 @@ impl Controller {
         };
         octo.set_serial(device.serial.as_str().into());
         octo.set_firmware(device.firmware.to_string().into());
-        let known = &coldplate_proto::versions::OCTO;
-        octo.set_firmware_tested(if known.knows(device.firmware) {
-            "".into()
-        } else {
-            known.tested_text().into()
-        });
         octo.set_hardware(device.hardware.to_string().into());
 
         let fans: Vec<FanConfig> = Fan::all()

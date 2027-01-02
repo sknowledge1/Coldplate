@@ -90,7 +90,7 @@ old state could hold the relay.
   cannot tell the edition.
 - A fan can report **0 rpm** even with power at the output.
 - **Restore Original** needs everything but the fan power unchanged. A fan power file opens only on the same
-  pump, firmware and fan mode. It holds the serial number.
+  pump and fan mode. It holds the serial number.
 
 ## D5 NEXT
 

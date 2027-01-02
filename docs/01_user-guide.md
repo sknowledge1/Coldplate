@@ -277,10 +277,10 @@ still match the last save.
 
 | Device | What to know |
 |---|---|
-| OCTO | Another serial or firmware only warns: check the target before **Import Anyway**. Import writes settings first and leaves out the second flow name. A rename also saves pending edits. **Review Saved Names** restores names. |
+| OCTO | Another serial only warns: check the target before importing. Import writes settings first and leaves out the second flow name. A rename also saves pending edits. **Review Saved Names** restores names. |
 | Interrupted OCTO change | Check settings, pump power and names, and answer an open profile question first. **Retry Save** saves the current values and cancels a waiting profile. It does not repeat the change. |
 | QUADRO | A backup leaves names alone. **Restore Previous** undoes everything since the last save, not a direct write or other firmware. |
-| D5 NEXT, high flow NEXT, farbwerk 360 | One page at a time. JSON needs matching device and firmware. Unknown settings and counters stay. Names have their own undo. farbwerk 360 lighting comes back one controller at a time. |
+| D5 NEXT, high flow NEXT, farbwerk 360 | One page at a time. JSON needs the same device, any firmware. Unknown settings and counters stay. Names have their own undo. farbwerk 360 lighting comes back one controller at a time. |
 | aquaero | **Restore Previous** undoes unsent changes, otherwise everything since the last save. Changes are saved after 4 s. Power loss is untested. |
 
 ## The command line
