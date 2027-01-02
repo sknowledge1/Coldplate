@@ -3,6 +3,7 @@ mod aquaero4_alarms;
 mod aquaero4_controllers;
 mod aquaero4_timer;
 mod aquaero_feed;
+mod aquaero_names;
 mod aquaero_settings;
 mod aquastream_xt;
 mod controller;

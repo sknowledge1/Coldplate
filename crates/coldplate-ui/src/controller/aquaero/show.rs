@@ -52,7 +52,7 @@ impl Controller {
         let state = &self.aquaero;
         let Some(page) = &state.page else {
             app.set_aquaero_setup(AquaeroSetup {
-                reading: state.opening.is_some(),
+                reading: state.opening.is_some() || state.stored.blocks(),
                 problem: state.problem.as_str().into(),
                 ..Default::default()
             });

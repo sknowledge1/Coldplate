@@ -1,0 +1,102 @@
+import { App, AquaeroStoredNames, D5PageChange } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, Panel } from "widgets.slint";
+import { PageChanges } from "d5next-profiles.slint";
+import { Note } from "device-readings.slint";
+
+component Offer inherits VerticalLayout {
+    in property <string> explanation;
+    in property <[D5PageChange]> changes;
+    in property <string> refused;
+    in property <string> button;
+    in property <string> other-button;
+    in property <bool> enabled;
+    callback clicked();
+    callback other-clicked();
+    spacing: 7px;
+    padding-top: 7px;
+    Note { text: root.explanation; }
+    PageChanges { changes: root.changes; }
+    if root.refused != "": Note {
+        color: Theme.warning;
+        text: root.refused;
+    }
+    if root.button != "" || root.other-button != "": HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if root.button != "": Button {
+            text: root.button;
+            takes-focus: true;
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
+        }
+        if root.other-button != "": Button {
+            text: root.other-button;
+            takes-focus: true;
+            enabled: root.enabled;
+            clicked => { root.other-clicked(); }
+        }
+    }
+}
+
+export component AquaeroStoredNamesPanel inherits Panel {
+    property <AquaeroStoredNames> names: App.aquaero-stored-names;
+    property <bool> resting: App.service-connected && !root.names.reading && !root.names.writing;
+    property <string> state: root.names.reading ? @tr("Reading the names…")
+        : root.names.writing ? @tr("Writing the names to the aquaero. This takes about 7 s and 3 s more for each name.")
+        : root.names.note != "" ? root.names.note
+        : root.names.ready && root.names.missing.length == 0 && root.names.other.length == 0 && root.names.refused == "" && root.names.unused.length == 0 ? @tr("The aquaero has the same names.") : "";
+    title: @tr("Names on the aquaero");
+    if root.state != "": Note {
+        text: root.state;
+        color: root.resting && root.names.note != "" ? Theme.warning : Theme.text;
+        accessible-role: text;
+        accessible-label: root.state;
+        accessible-live-region: polite;
+    }
+    if root.names.ready: Note {
+        color: Theme.text-dim;
+        text: @tr("Coldplate changes names on the aquaero only when you press a button. This was never tried on a real aquaero, and whether a name survives a power cut is not known.");
+    }
+    if root.names.missing.length > 0 || root.names.refused != "": Offer {
+        explanation: @tr("The aquaero does not have these names:");
+        changes: root.names.missing;
+        refused: root.names.refused;
+        button: root.names.missing.length > 0 ? @tr("Save to Device") : "";
+        enabled: root.resting;
+        clicked => { App.change-aquaero-names("write"); }
+    }
+    if root.names.other.length > 0: Offer {
+        // i18n: a list of sensors and outputs follows, each with the name on the aquaero and the one in Coldplate
+        explanation: @tr("The aquaero has another name:");
+        changes: root.names.other;
+        refused: root.names.other-refused;
+        button: root.names.can-replace ? @tr("Save Coldplate's Names to Device") : "";
+        other-button: @tr("Use the Aquaero's Names");
+        enabled: root.resting;
+        clicked => { App.change-aquaero-names("keep"); }
+        other-clicked => { App.change-aquaero-names("take"); }
+    }
+    if root.names.unused.length > 0: Offer {
+        explanation: @tr("Only the aquaero has these names:");
+        changes: root.names.unused;
+        button: @tr("Use These Names");
+        enabled: root.resting;
+        clicked => { App.change-aquaero-names("use"); }
+    }
+    if root.names.previous.length > 0: Offer {
+        explanation: @tr("Before your last change the aquaero had these names:");
+        changes: root.names.previous;
+        button: @tr("Restore Previous");
+        enabled: root.resting;
+        clicked => { App.change-aquaero-names("restore"); }
+    }
+    if root.resting && !root.names.ready: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: @tr("Read Again");
+            takes-focus: true;
+            clicked => { App.change-aquaero-names("read"); }
+        }
+    }
+}

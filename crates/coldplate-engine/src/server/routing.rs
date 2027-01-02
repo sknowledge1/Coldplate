@@ -61,7 +61,9 @@ impl Service {
             | Request::ApplyAquaeroSettings { .. }
             | Request::SaveAquaeroProfile { .. }
             | Request::LoadAquaeroProfile { .. }
-            | Request::SetAquaeroClock { .. } => {
+            | Request::SetAquaeroClock { .. }
+            | Request::ReadAquaeroNames { .. }
+            | Request::WriteAquaeroNames { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };

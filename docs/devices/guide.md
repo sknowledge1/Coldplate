@@ -28,7 +28,8 @@ See [the tests](../../TESTED.md).
   to 12 change only on the aquaero.
 - Coldplate's virtual sensors reach a curve through a software sensor. What fans do without a value
   is unknown.
-- **Names** stay in Coldplate. Flow 2 reads zero with its input off.
+- **Names** stay in Coldplate. An aquaero 6 can take them (simulated only).
+- Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same source, live if any.
 

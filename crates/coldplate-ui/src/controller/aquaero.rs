@@ -21,6 +21,7 @@ pub(super) mod own_names;
 mod show;
 mod software;
 mod start;
+mod stored_names;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 
 use controllers::{control_info, controller_name, controls, entry, stored_controllers};
@@ -52,6 +53,7 @@ pub(super) struct State {
     offered: Option<backup::Offer>,
     pub(super) feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     pub(super) names: std::collections::BTreeMap<String, Names>,
+    stored: stored_names::Stored,
     feed_draft: Option<coldplate_ipc::quadro::Feed>,
     source_readings: Rc<VecModel<SharedString>>,
 }
@@ -237,6 +239,7 @@ impl Controller {
             .collect();
         lost.dedup();
         self.aquaero.left.clear();
+        self.stored_names_lost();
         self.clear_aquaero();
         self.aquaero.names.clear();
         if !lost.is_empty() {
@@ -266,6 +269,7 @@ impl Controller {
             app.set_aquaero_setup(AquaeroSetup::default());
             app.set_aquaero_feed(SensorFeed::default());
             self.show_aquaero_sources(&app);
+            self.close_stored_names();
         }
     }
 
@@ -322,6 +326,17 @@ impl Controller {
                 })
             });
         if current != self.aquaero.selected {
+            // Another profile opens a new page, and the bar of the old one goes with it.
+            let same = (current.iter().zip(&self.aquaero.selected))
+                .find(|(new, old)| new.serial == old.serial)
+                .map(|(unit, _)| unit.serial.clone());
+            let problem = std::mem::take(&mut self.aquaero.problem);
+            if let Some(serial) = same
+                && self.aquaero.lost
+                && !problem.is_empty()
+            {
+                self.aquaero_problem(&serial, &problem);
+            }
             self.leave_aquaero();
             let back = self
                 .aquaero
@@ -329,6 +344,7 @@ impl Controller {
                 .iter()
                 .position(|page| Some(&page.unit) == current.as_ref());
             self.aquaero.selected = current;
+            self.follow_stored_names(app);
             if let Some(back) = back {
                 let mut page = self.aquaero.left.remove(back);
                 page.hurried = false;
@@ -338,7 +354,10 @@ impl Controller {
             } else {
                 self.read_aquaero();
             }
+        } else {
+            self.follow_stored_names(app);
         }
+        self.renew_stored_names();
         self.show_aquaero_sources(app);
     }
 
@@ -511,11 +530,19 @@ impl Controller {
     }
 
     fn request_aquaero(&mut self) {
-        let Some(serial) = self.aquaero.selected.as_ref().map(|u| u.serial.clone()) else {
+        let Some(unit) = self.aquaero.selected.clone() else {
             return;
         };
         let reading = |page: &Page| page.is_sent() || page.reading.is_some();
         if self.aquaero.opening.is_some() || self.aquaero.page.as_ref().is_some_and(reading) {
+            return;
+        }
+        if self.aquaero.stored.holds_up(&unit) {
+            return;
+        }
+        let names = self.aquaero.stored.wanted();
+        if names && self.aquaero.page.as_ref().is_some_and(Page::busy) {
+            self.settle_aquaero();
             return;
         }
         let query = self.aquaero.next_query();
@@ -524,7 +551,14 @@ impl Controller {
             None => self.aquaero.opening = Some(query),
         }
         self.aquaero.pause.stop();
-        let request = Request::ReadAquaeroSettings { serial, query };
+        let serial = unit.serial.clone();
+        let request = if names {
+            self.aquaero.stored.ask(unit, query, false);
+            self.show_stored_names();
+            Request::ReadAquaeroNames { serial, query }
+        } else {
+            Request::ReadAquaeroSettings { serial, query }
+        };
         self.send(request, Awaiting::AquaeroSettings(query));
     }
 
@@ -542,6 +576,7 @@ impl Controller {
             .chain(&self.aquaero.left)
             .find(|page| page.asks(query))
             .map(|page| &page.unit)
+            .or(self.aquaero.stored.asked(query))
             .or(self.aquaero.selected.as_ref())
             .filter(|unit| unit.serial == serial);
         let Some(unit) = asked else {
@@ -558,7 +593,10 @@ impl Controller {
         self.aquaero_result(query, result);
     }
 
-    fn aquaero_result(&mut self, query: u32, result: Result<Snapshot, String>) {
+    fn aquaero_result(&mut self, query: u32, mut result: Result<Snapshot, String>) {
+        if self.stored_names_result(query, &mut result) {
+            return;
+        }
         if self.aquaero.opening == Some(query) {
             self.aquaero.opening = None;
             match (result, self.aquaero.selected.clone()) {
@@ -661,6 +699,7 @@ impl Controller {
 
     fn after_aquaero_answer(&mut self) {
         self.wait_aquaero();
+        self.renew_stored_names();
         self.check_aquaero_offer();
         if self.aquaero.page.is_some()
             && let Some(file) = self.aquaero.pending_file.take()

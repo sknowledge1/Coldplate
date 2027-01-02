@@ -6,7 +6,7 @@ import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
-import { AquaeroName, AquaeroSetup } from "state-aquaero.slint";
+import { AquaeroName, AquaeroSetup, AquaeroStoredNames } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
@@ -153,6 +153,8 @@ export global App {
     in property <bool> can-name-aquaero;
     in property <[AquaeroName]> aquaero-names;
     callback name-aquaero(serial: string, key: string, name: string);
+    in property <AquaeroStoredNames> aquaero-stored-names;
+    callback change-aquaero-names(string);
     in property <bool> can-feed-aquaero;
     in property <SensorFeed> aquaero-feed;
     in property <[string]> aquaero-feed-sources;

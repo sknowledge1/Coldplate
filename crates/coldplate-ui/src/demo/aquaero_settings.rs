@@ -8,6 +8,8 @@ use coldplate_proto::aquaero::{
     Setting, Settings, SettingsError, Status,
 };
 
+use super::aquaero_names::Names;
+
 type Temperatures = [Option<i16>; SOURCE_COUNT];
 
 const SAVED_AFTER: Duration = Duration::from_secs(4);
@@ -22,6 +24,7 @@ pub(super) struct Unit {
     /// The settings before the first change that is not saved, and the time of the last one.
     unsaved: Option<(Settings, Instant)>,
     read: Option<u32>,
+    names: Names,
 }
 
 fn blank() -> Settings {
@@ -151,6 +154,7 @@ impl Unit {
             previous: None,
             unsaved: None,
             read: None,
+            names: Names::default(),
         }
     }
 
@@ -325,6 +329,7 @@ impl Unit {
                 undo.previous_shared_point_temperature = Some(back);
                 Ok(())
             }),
+            Request::WriteAquaeroNames { names, .. } => self.names.write(&names),
             _ => Ok(()),
         }
     }
@@ -337,6 +342,10 @@ impl Unit {
         let Some(asked) = asked(&request) else {
             return Err(tr("Read the aquaero settings again."));
         };
+        let names = matches!(
+            request,
+            Request::ReadAquaeroNames { .. } | Request::WriteAquaeroNames { .. }
+        );
         let read = self.read.take();
         if let Some(reviewed) = asked.reviewed {
             if !writable {
@@ -348,7 +357,9 @@ impl Unit {
             self.change(request)?;
         }
         self.read = Some(asked.query);
-        Ok(self.snapshot(writable))
+        let mut shown = self.snapshot(writable);
+        shown.names = names.then(|| Box::new(self.names.shown()));
+        Ok(shown)
     }
 
     pub fn feel(&mut self, temperatures: Temperatures) {
@@ -366,8 +377,15 @@ pub(super) struct Asked {
 /// What a request about the settings of an aquaero names, or `None` for another request.
 pub(super) fn asked(request: &Request) -> Option<Asked> {
     let (serial, query, reviewed) = match request {
-        Request::ReadAquaeroSettings { serial, query } => (serial, query, None),
+        Request::ReadAquaeroSettings { serial, query }
+        | Request::ReadAquaeroNames { serial, query } => (serial, query, None),
         Request::ApplyAquaeroSettings {
+            serial,
+            query,
+            read,
+            ..
+        }
+        | Request::WriteAquaeroNames {
             serial,
             query,
             read,

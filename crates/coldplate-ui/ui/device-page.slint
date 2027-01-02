@@ -18,6 +18,7 @@ import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4FlowPanel, Aquaero4Profil
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroBar, AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroNamesPage } from "aquaero-names.slint";
+import { AquaeroStoredNamesPanel } from "aquaero-stored-names.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { Aquaero4NamesPanel, Aquaero4Outcome, Aquaero4OutcomePanel, Aquaero4Review } from "aquaero4-names.slint";
 import { QuadroBar, QuadroSetup } from "quadro-page.slint";
@@ -210,6 +211,9 @@ export component OtherDevicePage inherits Rectangle {
             device: root.device;
             narrow: root.width < 560px + 2 * Theme.page-margin;
         }
+
+        // Below the fields, because it grows with each name typed there.
+        if root.device.aquaero && App.service-connected && App.other-view == DeviceView.names && App.aquaero-stored-names.shown: AquaeroStoredNamesPanel { }
 
         if root.aquaero-pages: AquaeroPages {
             device: root.device;

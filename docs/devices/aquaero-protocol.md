@@ -66,9 +66,9 @@ size of `0x0C`.
 
 | Offset | Field |
 |---|---|
-| `0x01` | Clock, four bytes, seconds since 2009-01-01 (P). #144 read 2014-01-05 00:00:06 at zero uptime, hours later 2026-12-06 15:26:59, shortly before posting. |
+| `0x01` | Clock, four bytes, seconds since 2009-01-01 (P). #144 read 2014-01-05 00:00:06 at zero uptime, hours later 2026-12-06 15:26:59. |
 | `0x05/0B` | Structure (1200 on 2007–2104), firmware (K/P/H) |
-| `0x0D/0F` | Bootloader, hardware (H/P). Hardware 5600 is a 5, 6000 a 6. H#68 pairs them with bootloaders 102/200, but #13 read 6000 with 102, #144 6000 with 200. |
+| `0x0D/0F` | Bootloader, hardware (H/P). Hardware 5600 is a 5, 6000 a 6. Bootloader 102 (#13) or 200 (#144) on a 6. |
 | `0x11/15` | Four bytes each, likely uptime and total uptime in seconds (H/P). In #13/#144 the first tracked elapsed time (2223, 2354, 14224 in #144), the second rose in step to 92099221 (≈2.9 years). |
 | `0x24` | Possibly a four-byte clock adjustment. In #144 it went from 0 to 407676589. All three reads satisfied clock = uptime + adjustment + 158112006. |
 | `0x38` | Active profile from 0 (V, 2104) |
@@ -109,14 +109,18 @@ voltage with 0 A and 0 W throughout (H#16, unresolved H#78).
 
 ## Names
 
-P reads flash only. Coldplate neither reads nor writes names.
+[6 PRO](https://github.com/sknowledge1/Coldplate/issues/894), 2104. Writes only
+simulated.
 
-- Output `0x09`: `09 01`, four-byte address, four-byte length, 1024 zeros, packet
-  number word, `00 00`.
-- Interface 2 input: 1038-byte packets, data at byte 10, packet number word, two
-  trailing bytes. Likely `0x0C` by length.
-- Zero-padded ISO-8859-15. Structure 1200: two 4096-byte blocks at
-  `0x94000/95000`, 24 bytes per name. Structure 1013: one at `0x9C000`, 22.
+- Output `0x09`: `09 01`, address, length `0x1000`, 1024 zeros, number, `00 00`.
+  V asks for `0x94000`, `0x95000`, `0x96000`, after a failure also sends
+  `06 00 0C`. Coldplate never does.
+- Input `0x0C`, four per request: `0C 01`, address, length `0x400`, data, number +
+  1 to 4, CRC-16/USB over 1–1035.
+- 512 slots of 24 bytes, 23 used: Windows-1252, then zeros. Unnamed: a default like
+  "Fan 9".
+- Output `0x0A` (V): slot, zero byte, name. Fan 1 is `0x50`. Then save.
+- Structure 1013: one block at `0x9C000`, 22 bytes per name (P).
 
 ## Settings report `0x0B`
 
@@ -226,8 +230,7 @@ power loss.
   SET_REPORT `wValue 0x0206` for it and the clock, K/H send it as feature.
 - [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
   reports one hardware test of preset base `0x55C`, IDs from `0x5C` and the
-  assignment word. The report was
-  restored. Step 2 as feature gave no error. Effect, model, firmware and persistence
+  assignment word. Step 2 as feature gave no error. Effect, model, firmware and persistence
   are not given.
 - **One fan's curve, a source, a point and Start are one word each.** The Windows
   software on a simulated 6 (2104) changed only that and the timestamp, step 2
@@ -276,10 +279,10 @@ a 6 PRO with 2104. A sensor that stops being sent keeps its last value until its
 timeout, then reads its fallback.
 
 - Sensor 8, read by nothing, 0.8.0: with a 300 s timeout it held its last value at
-  135 s and read 50 °C at 302 s, exact moment not measured. Every output kept its
+  135 s and read 50 °C at 302 s. Every output kept its
   percentage.
 - [Sensor 6](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8073575793),
-  0.8.0, `(301 + 300) × 120 / 4400` from fans 3 and 8 in rpm: read 16.39 °C. Curve
+  0.8.0, fed from two fan speeds: read 16.39 °C. Curve
   2 drove aquabus slots 5–7, QUADRO (1034) outputs 1–3. Fans 6 and 7 slowed to 716
   and 723 rpm, both pumps stayed at 100%. After sending stopped it returned to
   50 °C, the fans to about their earlier speeds in roughly 65 s (60 s timeout).
@@ -288,11 +291,11 @@ timeout, then reads its fallback.
 - [At idle](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8148825407),
   0.10.0: sensors 1 for PID 1, 2 for PID 2 and 6 for curve 2 at once. Sensor 8's
   settings went from 300 s and 50 °C to 60 s and 25 °C, and it read 25 °C.
-- [Version not stated](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891):
+- [Later](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891):
   two radiator fans follow the changed timeouts of sensors 1 and 2. Sent as
   `7FFF` beside live 1, 2
   and 6, sensor 8 held 47.50 °C for 58 to 62 s, then read its
-  25 °C fallback. No pump or fan stopped.
+  fallback. No pump or fan stopped.
 
 ### Curve 2 after a restart
 

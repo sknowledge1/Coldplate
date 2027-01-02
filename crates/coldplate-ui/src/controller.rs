@@ -125,6 +125,7 @@ enum Awaiting {
     Import,
     NameCopy,
     PageRename,
+    AquaeroName,
     Settings,
     Override(usize),
     Linked,
@@ -991,6 +992,8 @@ impl Controller {
             .accept_aquaero_file(accepted));
         connect!(c, app, on_name_aquaero, |this, serial, key, name| this
             .name_aquaero(&serial, &key, &name));
+        connect!(c, app, on_change_aquaero_names, |this, action| this
+            .change_stored_names(&action));
         connect!(c, app, on_follow_aquaero, |this, serial| this
             .choose_aquaero(&serial));
         connect!(c, app, on_read_d5, |this| this.read_d5());
@@ -2413,6 +2416,7 @@ impl Controller {
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
                 | Awaiting::GlobalProfile(_)
+                | Awaiting::AquaeroName
                 | Awaiting::Other,
             )
             | None => {}
