@@ -81,7 +81,7 @@ rpm.
 
 | First offset | Consecutive words unless stated |
 |---|---|
-| `0x37` | Present alarm level, one byte (V). No real alarm seen. |
+| `0x37` | Alarm level, one byte (V). No real alarm seen. |
 | `0x65` | Inputs 1–8 (K, #13 input 1), then expansion 9–16. #144 confirmed 9–12 on [aquabus](#devices-on-aquabus). 13–16 **inferred** from the space before `0x85` and structure 1013. |
 | `0x85` | Eight software sensors, kernel “Virtual sensor”. Unfed ones read their fallback (K/P/#13). |
 | `0x95` | Four virtual sensors (K, H#56). All missing in #13. In #144 the first went from −28.81 to 0.46 °C, matching input 1 minus input 11. Later [1 and 2 matched](#virtual-sensors-as-pid-sources) too. |
@@ -127,14 +127,14 @@ writing only the first 1025 bytes.
 | Offset | Field |
 |---|---|
 | `0x01` | Structure, 1200 in H captures and #13 |
-| `0x03..06` | Timestamp, seconds since 2009-01-01, reportedly written by the Windows software (#144). Zero under Linux in #144 before the clock was set. Purpose and reason for zero **open**. |
+| `0x03..06` | Timestamp, seconds since 2009-01-01, reportedly written by the Windows software (#144). Zero before the clock was set. Purpose and reason for zero **open**. |
 | `0x27` | Brightness of the active keys (V), 2268 (22.68%) in #13 |
 | `0xDB`, `0xEB`, `0xFB`, `0x10B`, `0x133` | Eight input offsets (K, #13 input 1), eight expansion, eight software (V), four virtual (#144, H 6), four amplifier (V for the last), signed 0.01 °C |
 | `0x15B + 7(n−1)` | Four virtual sensors: sources at +0/+2/+4, mode byte +6: 0 highest, 1 lowest (V), 2 average, 3 difference, 4 absolute (P). Modes 0–2 use the third source (V). Mode 3 gave A−B+offset (#144, −4.40 K stored as −440). On H's 6 mode 2 gave A+offset with A alone, but `7FFF` on sensor 2 with A=`0x11`. |
 | `0x177 + 5(n−1)` | Eight software sensors: state byte (0 off, 1 on, V), fallback +1, timeout in s +3 (P). #13 and #144 had 50 °C and 300 s. The Windows software offers −40 to 120 °C and 1 to 600 s on a 6 (V). |
 | `0x19F + 6(n−1)` | Fourteen flows: pulses/litre (P, #13 calibration 1), then the lower and upper end of the display, no protection (V). C's little-endian reads at 416/422 agree only below 256. |
 | `0x20B` | Flow 2 input byte: 0 off (#144, owner never saw it work), 1 pulses on fan 1's connector (#13). The manual suggests the aquabus low pin too, unconfirmed in #13. |
-| `0x85E`, `0x8B2`, `0x8C2` | Fan alarms (3 is off), pump and fill level alarms (V). Deleting one was not recorded. Coldplate writes off, for pump and fill level with source `FFFF` (**inferred**). |
+| `0x85E`, `0x8B2`, `0x8C2` | Fan (3 is off), pump and fill level alarms (V). Deleting writes off, for pump and fill level with source `FFFF` (**inferred**). |
 
 ### Fan blocks
 
