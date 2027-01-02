@@ -553,13 +553,14 @@ fn notify(problem: &str) {
 
 fn notice(heading: &str, text: &str) -> zbus::Result<()> {
     use std::collections::HashMap;
-    use zbus::zvariant::Value;
+    use zbus::{Variant, block_on};
 
     let hints = HashMap::from([
-        ("urgency", Value::from(2_u8)),
-        ("desktop-entry", Value::from(crate::APP_ID)),
+        ("urgency", Variant::from(2_u8)),
+        ("desktop-entry", Variant::from(crate::APP_ID)),
     ]);
-    zbus::blocking::Connection::session()?.call_method(
+    let connection = block_on(zbus::Connection::session())?;
+    block_on(connection.call_method(
         Some("org.freedesktop.Notifications"),
         "/org/freedesktop/Notifications",
         Some("org.freedesktop.Notifications"),
@@ -574,6 +575,6 @@ fn notice(heading: &str, text: &str) -> zbus::Result<()> {
             hints,
             0_i32,
         ),
-    )?;
+    ))?;
     Ok(())
 }

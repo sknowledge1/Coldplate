@@ -133,7 +133,7 @@ fn declarations(shared: TokenStream) -> (TokenStream, TokenStream, TokenStream) 
                 }
             }
             Item::Impl(i) => {
-                if let Some((_, path, _)) = &i.trait_ {
+                if let Some((path, _)) = &i.trait_ {
                     if path
                         .segments
                         .last()
