@@ -267,6 +267,16 @@ pub fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
         .collect()
 }
 
+/// Whether the fan runs on a curve that asks for less power the warmer it gets, and never for more.
+pub fn on_falling_curve(settings: &Settings, fan: Fan) -> bool {
+    let curve = curve_of(settings, fan);
+    settings.mode(fan) == FanMode::Curve
+        && curve
+            .windows(2)
+            .all(|pair| pair[0].0 <= pair[1].0 && pair[0].1 >= pair[1].1)
+        && curve.first().map(|point| point.1) > curve.last().map(|point| point.1)
+}
+
 fn curve_power(curve: &[(i32, i32)], at: i32) -> i32 {
     let after = curve.partition_point(|point| point.0 <= at);
     let (low, high) = (
