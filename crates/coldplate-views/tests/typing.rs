@@ -860,6 +860,9 @@ fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too(
             type_in(&app, &char::from(key).to_string());
             assert_eq!(sent(), [value], "{label}: the click took the keyboard");
         }
+        click(&app, at(&app, "This output drives a pump"));
+        type_in(&app, &char::from(Key::PageUp).to_string());
+        assert_eq!(sent(), [], "{label}: a click elsewhere takes it away");
         click(&app, LogicalPosition::new(left + travel, held.y));
         type_in(&app, &char::from(Key::End).to_string());
         sent();
@@ -901,5 +904,142 @@ fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too(
             [3000, 2900],
             "{label}: the typed number brings the handle under the pointer, but nobody took it"
         );
+    }
+}
+
+#[test]
+fn a_click_elsewhere_takes_the_arrow_keys_from_the_number_used_before() {
+    let app = open();
+    let play = app.global::<Play>();
+    let slider = PropRow {
+        slider: 100,
+        ..number()
+    };
+    let list = PropRow {
+        key: "list".into(),
+        label: "List".into(),
+        kind: 8,
+        choices: ModelRc::from(["One".into(), "Two".into(), "Three".into()].as_slice()),
+        ..PropRow::default()
+    };
+    let switch = PropRow {
+        key: "switch".into(),
+        label: "Switch".into(),
+        kind: 3,
+        ..PropRow::default()
+    };
+    let decimal = PropRow {
+        key: "decimal".into(),
+        label: "Decimal".into(),
+        kind: 15,
+        ..PropRow::default()
+    };
+    let rows = [slider, list, switch, decimal];
+    play.set_account_settings(ModelRc::from(rows.as_slice()));
+    let edits = Edits::default();
+    let seen = Rc::clone(&edits);
+    play.on_set_account_setting(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+    });
+    show(&app, Page::Accounts);
+    let key = |key: Key| type_in(&app, &char::from(key).to_string());
+
+    let named = |role| {
+        let found = ElementHandle::find_by_accessible_label(&app, "Number")
+            .find(|field| field.accessible_role() == Some(role))
+            .expect("the field and its slider");
+        let (corner, size) = (found.absolute_position(), found.size());
+        LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0)
+    };
+    let (field, slider) = (
+        named(AccessibleRole::Spinbox),
+        named(AccessibleRole::Slider),
+    );
+    let decimal = at(&app, "Decimal");
+    for (place, name, typed) in [
+        (field, "number", Some("42")),
+        (field, "number", None),
+        (slider, "number", None),
+        (decimal, "decimal", Some("4.5")),
+    ] {
+        click(&app, place);
+        if let Some(typed) = typed {
+            type_over(&app, typed);
+        }
+        key(Key::UpArrow);
+        update_timers_and_animations();
+        assert!(!edits.borrow().is_empty(), "the keys belong to the number");
+        edits.borrow_mut().clear();
+
+        if let Some(typed) = typed {
+            type_over(&app, typed);
+            click(&app, at(&app, "Switch"));
+            check(&edits, &[(name, typed), ("switch", "1")]);
+        } else {
+            click(&app, at(&app, "Switch"));
+            check(&edits, &[("switch", "1")]);
+        }
+        key(Key::UpArrow);
+        key(Key::PageDown);
+        check(&edits, &[]);
+
+        click(&app, place);
+        edits.borrow_mut().clear();
+        click(&app, at(&app, "List"));
+        key(Key::DownArrow);
+        key(Key::Return);
+        check(&edits, &[("list", "1")]);
+        key(Key::UpArrow);
+        key(Key::PageDown);
+        check(&edits, &[]);
+    }
+
+    // Tab goes on from the number left by the click.
+    click(&app, field);
+    click(&app, at(&app, "Switch"));
+    check(&edits, &[("switch", "1")]);
+    type_in(&app, "\t");
+    key(Key::End);
+    check(&edits, &[("number", "100")]);
+}
+
+#[test]
+fn a_click_elsewhere_takes_the_arrow_keys_from_both_power_limits() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2400.0));
+    let octo = app.global::<Octo>();
+    let fan = FanConfig {
+        pump: true,
+        mode: 2,
+        min_power: 4000,
+        max_power: 10_000,
+        ..FanConfig::default()
+    };
+    let fans = Rc::new(VecModel::from(vec![fan]));
+    octo.set_connected(true);
+    octo.set_fans(ModelRc::from(Rc::clone(&fans)));
+    octo.set_fans_live(ModelRc::from([FanLive::default()].as_slice()));
+    let limits = Edits::default();
+    let seen = Rc::clone(&limits);
+    octo.on_set_power_range(move |_, low, high| {
+        seen.borrow_mut().push((low.to_string(), high.to_string()));
+    });
+    show(&app, Page::Fans);
+    let key = |key: Key| type_in(&app, &char::from(key).to_string());
+    let field = ElementHandle::find_by_accessible_label(&app, "Minimum power in %")
+        .find(|one| one.accessible_role() == Some(AccessibleRole::Spinbox))
+        .expect("the field");
+    let (corner, size) = (field.absolute_position(), field.size());
+    let field = LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0);
+
+    for (tabs, expected) in [(1, ("3900", "10000")), (2, ("4000", "9900"))] {
+        click(&app, field);
+        type_in(&app, &"\t".repeat(tabs));
+        key(Key::DownArrow);
+        check(&limits, &[expected]);
+        click(&app, at(&app, "This output drives a pump"));
+        key(Key::DownArrow);
+        key(Key::PageDown);
+        check(&limits, &[]);
     }
 }
