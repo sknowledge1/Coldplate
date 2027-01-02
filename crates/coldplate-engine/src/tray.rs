@@ -3,7 +3,7 @@ use std::time::Duration;
 use coldplate_ipc::i18n::{self, tr, trf};
 use coldplate_ipc::{ControlKind, Finish, GlobalProfiles, InputValue};
 use ksni::blocking::TrayMethods as _;
-use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, Submenu};
 
 use crate::desktop::{APP_ID, Ask, Asked, Stop};
 
@@ -302,7 +302,7 @@ impl Icon {
             CheckmarkItem {
                 label: tr("Let the Rules Switch Profiles"),
                 checked: automatic,
-                activate: Box::new(move |icon: &mut Self| {
+                activate: Box::new(move |icon: &mut Self, _| {
                     (icon.ask)(Asked::Automatic(!automatic));
                 }),
                 ..CheckmarkItem::default()
@@ -312,7 +312,7 @@ impl Icon {
                 selected: usize::from(self.shown.active)
                     .checked_sub(1)
                     .unwrap_or(usize::MAX),
-                select: Box::new(|icon: &mut Self, index| {
+                select: Box::new(|icon: &mut Self, index, _| {
                     if !icon.shown.automatic {
                         (icon.ask)(Asked::Profile(index as u8 + 1));
                     }
@@ -349,7 +349,7 @@ impl Icon {
             return StandardItem {
                 label,
                 icon_data,
-                activate: Box::new(move |icon: &mut Self| {
+                activate: Box::new(move |icon: &mut Self, _| {
                     (icon.ask)(Asked::Press {
                         input: input.clone(),
                         control: id.clone(),
@@ -364,7 +364,7 @@ impl Icon {
             StandardItem {
                 label,
                 enabled: value.is_some(),
-                activate: Box::new(move |icon: &mut Self| {
+                activate: Box::new(move |icon: &mut Self, _| {
                     if let Some(value) = value {
                         (icon.ask)(Asked::Input {
                             id: input.clone(),
@@ -387,11 +387,11 @@ impl Icon {
                 .into_iter()
                 .map(|value| set(control.text(value), Some(value))),
         );
-        SubMenu {
+        Submenu {
             label,
             icon_data,
             submenu: entries,
-            ..SubMenu::default()
+            ..Submenu::default()
         }
         .into()
     }
@@ -435,15 +435,15 @@ impl ksni::Tray for Icon {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
-        (self.ask)(Asked::Open(token()));
+    fn activate(&mut self, _x: i32, _y: i32, token: Option<String>) {
+        (self.ask)(Asked::Open(token));
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         (self.ask)(Asked::Tray(true));
     }
 
-    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, _reason: ksni::Error) -> bool {
         (self.ask)(Asked::Tray(false));
         true
     }
@@ -454,7 +454,7 @@ impl ksni::Tray for Icon {
                 // i18n: the first entry of the tray icon's menu
                 label: tr("Open Coldplate"),
                 icon_name: "io.github.sknowledge1.Coldplate".into(),
-                activate: Box::new(|icon: &mut Self| (icon.ask)(Asked::Open(token()))),
+                activate: Box::new(|icon: &mut Self, token| (icon.ask)(Asked::Open(token))),
                 ..StandardItem::default()
             }
             .into(),
@@ -474,23 +474,13 @@ impl ksni::Tray for Icon {
                 // i18n: the last entry of the tray icon's menu: stops the service and closes the window
                 label: tr("Quit Coldplate"),
                 icon_name: "application-exit".into(),
-                activate: Box::new(|icon: &mut Self| (icon.ask)(Asked::Stop(Stop::Tray))),
+                activate: Box::new(|icon: &mut Self, _| (icon.ask)(Asked::Stop(Stop::Tray))),
                 ..StandardItem::default()
             }
             .into(),
         );
         menu
     }
-}
-
-fn token() -> Option<String> {
-    for _ in 0..10 {
-        if let Some(token) = ksni::current_xdg_activation_token() {
-            return Some(token);
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    None
 }
 
 pub struct Tray {
@@ -508,6 +498,7 @@ impl Tray {
         match icon
             .disable_dbus_name(sandboxed)
             .assume_sni_available(true)
+            .xdg_token_timeout(Duration::from_millis(20))
             .spawn()
         {
             Ok(handle) => Some(Self { handle, shown }),

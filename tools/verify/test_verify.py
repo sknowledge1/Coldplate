@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, Mock, patch
 import demo
 import fuzz
 import proof
+import translations
 
 
 class Demo(unittest.TestCase):
@@ -27,6 +28,104 @@ class Files(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+
+class Translations(Files):
+    def setUp(self):
+        super().setUp()
+        self.po = "lang/de/LC_MESSAGES/coldplate-ui.po"
+        self.page = "crates/coldplate-ui/ui/automation/example.slint"
+        self.write(translations.EXTRACT, (proof.ROOT / translations.EXTRACT).read_text())
+        self.write("crates/coldplate-engine/src/web/page.js", "")
+        self.write(self.page, '@tr("Warning {0}!")')
+        self.write("lang/LINGUAS", "de\n")
+        self.write(translations.DESKTOP, "Comment=Fans\nComment[de]=Lüfter\nExec=coldplate\n")
+        self.write(translations.STORE, '<component><description><p>Fan</p><p xml:lang="de">Lüfter</p>'
+                   '</description><url>https://example.org</url></component>')
+        self.original = ('msgid ""\nmsgstr ""\n"Language: de\\n"\n"Plural-Forms: nplurals=2; plural=n!=1;\\n"\n'
+                         '\n#: ' + self.page + '\nmsgid "Warning {0}!"\nmsgstr "Alarm {0}!"\n')
+        self.write(self.po, self.original)
+        self.git("init", "-q")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return translations.git(self.root, "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+                                "-c", "user.email=test@example.invalid", *args).strip()
+
+    def commit(self, message="Fixture"):
+        self.git("add", ".")
+        self.git("commit", "--no-gpg-sign", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def plan(self):
+        return translations.inspect(self.root, self.base)
+
+    def test_correction_and_metadata(self):
+        self.write(self.po, self.original.replace("Alarm", "Warnung"))
+        translations.check(self.root, self.plan())
+        self.assertIn("--complete", list(translations.commands(self.plan(), self.base))[-1])
+        for name in (translations.STORE, translations.DESKTOP):
+            self.write(name, (self.root / name).read_text().replace("Lüfter", "Ventilator"))
+        commands = list(translations.commands(self.plan(), self.base))
+        self.assertEqual([command[1] for command in commands[-2:]], ["desktop-file-validate", "appstreamcli"])
+        self.write(self.po, self.original)
+        self.assertEqual(list(translations.commands(self.plan(), self.base)), commands[-2:])
+
+    def test_mixed_or_structural_change(self):
+        for name, old, new in [(translations.DESKTOP, "Exec=coldplate", "Exec=other"),
+                               (translations.STORE, ".org", ".net"), (translations.STORE, "Fan", "Pump"),
+                               (self.po, "n!=1", "n>1"), (self.po, "automation/", "moved/"),
+                               (translations.EXTRACT, "import re", "import re  "), (self.page, "Warning", "Stop")]:
+            with self.subTest(name=name, new=new):
+                self.write(self.po, self.original.replace("Alarm", "Warnung"))
+                before = (self.root / name).read_text()
+                self.write(name, before.replace(old, new))
+                self.assertIsNone(translations.focus(self.root, self.base))
+                self.write(name, before)
+
+    def test_store_command_can_wrap_but_cannot_change(self):
+        command = "flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate telemetry off"
+        store = (self.root / translations.STORE).read_text().replace("Lüfter", "Befehl: " + command)
+        wrapped = store.replace("Befehl:", "Aufruf:").replace(" telemetry", "\n telemetry")
+        self.assertEqual(translations.metadata(translations.STORE, store, wrapped, ["de"]), ["de"])
+        with self.assertRaises(ValueError):
+            translations.metadata(translations.STORE, store, wrapped.replace("off", "on"), ["de"])
+
+    def test_optional_output_count_keeps_the_fallback_value(self):
+        api = runpy.run_path(str(self.root / translations.EXTRACT))
+        key = ("", "Output {0} falls back to {1}.")
+        found = {key: dict(many="Outputs {0} fall back to {1}.", files={self.page}, notes=["{n} outputs"])}
+        text = self.original.split("\n\n")[0] + '\n\nmsgid "' + key[1] + '"\nmsgid_plural "' + found[key]["many"] + '"\n'
+        text += 'msgstr[0] "Ausgang {0}: {1}."\nmsgstr[1] "Ausgänge {0}: {1}."\n'
+        old = api["render"](found, api["Catalogue"].read("de", text))
+        for form, bad in [("{n} Ausgänge {0}: {1}.", False), ("{n} Ausgänge {0}.", True),
+                          ("Ausgänge {0}: {1} {1}.", True)]:
+            new = old.replace("Ausgänge {0}: {1}.", form)
+            self.assertEqual(bool(translations.catalogue(api, found, "de", old, new)["wrong"]), bad)
+
+    def test_new_gap_or_lost_placeholder_blocks(self):
+        for replacement in ("Warnung!", ""):
+            self.write(self.po, self.original.replace("Alarm {0}!", replacement))
+            with self.assertRaises(ValueError):
+                translations.check(self.root, self.plan())
+
+    def test_correction_can_leave_a_later_gap_but_not_fill_it_before_its_cutoff(self):
+        cutoff = self.base
+        self.write(self.page, '@tr("Warning {0}!")\n@tr("Water")')
+        self.base = self.commit()
+        self.write(self.po, self.original.replace("Alarm", "Warnung"))
+        self.commit("Translation-Cutoff: " + cutoff)
+        plan = self.plan()
+        self.assertNotIn("--complete", list(translations.commands(plan, self.base))[-1])
+        translations.check(self.root, plan, self.base)
+        self.write(self.po, (self.root / self.po).read_text() + '\n#: ' + self.page + '\nmsgid "Water"\nmsgstr "Wasser"\n')
+        with self.assertRaisesRegex(ValueError, "preserve later"):
+            translations.check(self.root, self.plan(), self.base)
 
 
 class Checks(Files):

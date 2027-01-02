@@ -5,7 +5,8 @@ mod lighting;
 mod undo;
 mod windows;
 
-pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
+pub use crate::d5next::Profile;
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
@@ -112,12 +113,23 @@ impl Feeds {
             && valid_slots(&self.slots, SoftwareSensor::COUNT, Feed::allowed)
     }
 
-    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+    pub fn with(&self, sensor: u8, replacement: Option<Feed>) -> Self {
+        Self {
+            target: self.target.clone(),
+            slots: with_slot(&self.slots, sensor, replacement),
+        }
+    }
+
+    pub fn to(&self, after: &Self) -> crate::Request {
         crate::Request::SetQuadroFeeds {
             target: self.target.clone(),
             before: self.slots.clone(),
-            after: with_slot(&self.slots, sensor, replacement),
+            after: after.slots.clone(),
         }
+    }
+
+    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+        self.to(&self.with(sensor, replacement))
     }
 }
 
@@ -173,6 +185,11 @@ impl Target {
             profile: status.profile,
             demo: false,
         }
+    }
+
+    /// The device and firmware count, not the profile: a load may change its number.
+    pub fn same_device(&self, other: &Self) -> bool {
+        (&self.serial, self.firmware, self.demo) == (&other.serial, other.firmware, other.demo)
     }
 
     pub fn folder(&self) -> String {

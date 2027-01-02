@@ -25,7 +25,6 @@ export component StripBar inherits Rectangle {
     in property <length> track;
     in property <bool> selected;
     in property <bool> movable: true;
-    in property <bool> removing;
     in property <bool> takes-focus;
     in property <bool> live;
     in property <bool> filled;
@@ -52,8 +51,8 @@ export component StripBar inherits Rectangle {
     height: 18px;
     border-radius: 3px;
     border-width: root.selected ? 2px : 1px;
-    border-color: root.removing ? Theme.warning : root.selected ? Theme.bright : Theme.field-border;
-    background: root.removing ? Theme.field : root.bar.colour;
+    border-color: root.selected ? Theme.bright : Theme.field-border;
+    background: root.bar.colour;
     accessible-role: list-item;
     // i18n: what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
     accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.first-led, root.last-led);

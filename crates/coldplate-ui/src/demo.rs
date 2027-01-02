@@ -251,6 +251,7 @@ fn run(
                         Some(Event::QuadroWritten {
                             serial: serial.clone(),
                             query: *query,
+                            more: true,
                         })
                     }
                     Request::SetD5NextDisplay { serial, query, .. }
@@ -282,6 +283,18 @@ fn run(
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
+                    if let [Event::QuadroSettings { serial, .. }] = answer.as_slice() {
+                        // One save covers all changes that arrive before it.
+                        saving.retain(|(_, waiting)| {
+                            !matches!(waiting.as_slice(),
+                                [Event::QuadroSettings { serial: other, .. }] if other == serial)
+                        });
+                        if let Some(quadro) =
+                            device.quadros.iter_mut().find(|d| d.serial == *serial)
+                        {
+                            quadro.saves_at = Some(Instant::now() + SAVE_DELAY);
+                        }
+                    }
                     saving.push((Instant::now() + SAVE_DELAY, answer));
                     events.push(written);
                 }
@@ -636,6 +649,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         led_channels: [10000, 0, 1577],
         relay: 0,
         power_outputs: [5882, 3200],
+        profile: 0,
     };
     if status == AQUAERO_5_STATUS {
         readings.led_channels = [6400, 2500, 3421];
@@ -966,6 +980,7 @@ fn aquaero_setup(
         amplifier_sources: None,
         report: None,
         previous_report: None,
+        profile: None,
         revision: None,
     }
 }
@@ -1618,6 +1633,7 @@ fn other_devices(
         aquaero_monitor: None,
         aquaero_read_only: false,
         aquaero_source: String::new(),
+        aquaero_profile: None,
         quadro_target: None,
         leak_feed: None,
         aquaero4: None,
@@ -2617,7 +2633,10 @@ impl Device {
             after,
         } = &request
             && after.iter().any(|slot| !before.contains(slot))
-            && !self.quadros.iter().any(|device| device.target() == *target)
+            && !self
+                .quadros
+                .iter()
+                .any(|device| device.target().same_device(target))
         {
             return vec![Event::Failed {
                 message: tr("No QUADRO is available."),

@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 383
+- MIT License (MIT): 388
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
@@ -1438,8 +1438,6 @@ Used by, under each copyright line:
   - toml_writer 1.2.0+spec-1.1.0, https://github.com/toml-rs/toml
 - Copyright (c) 2022 The Arboard contributors
   - arboard 3.7.0, https://github.com/1Password/arboard
-- Copyright (c) 2017 arc-swap developers
-  - arc-swap 1.9.5, https://github.com/vorner/arc-swap
 - Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
   - arrayvec 0.7.9, https://github.com/bluss/arrayvec
 - Copyright 2019 as-raw-xcb-connection Contributers
@@ -1650,7 +1648,7 @@ Used by, under each copyright line:
 - Copyright (c) 2015 Jonathan Reem
   - ordered-float 5.5.1, https://github.com/reem/rust-ordered-float
 - Copyright 2020 the Parley Authors
-  - parlance 0.1.1, https://github.com/linebender/parley
+  - parlance 0.1.2, https://github.com/linebender/parley
   - parley 0.12.0, https://github.com/linebender/parley
   - parley_data 0.12.0, https://github.com/linebender/parley
 - Copyright 2020 the Parley Authors; Copyright (c) 2026 Christian Hansen <chansen@cpan.org>
@@ -1806,9 +1804,12 @@ Used by, under each copyright line:
 - Copyright 2019 YesLogic Pty. Ltd.; Copyright 2016 Manuel Reinhardt; Copyright 2014 Austin Bonander; Copyright 2013 The Servo Project Developers.
   - yeslogic-fontconfig-sys 6.0.2, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
-  - zbus 5.19.2, https://github.com/z-galaxy/zbus/
-  - zbus_macros 5.19.2, https://github.com/z-galaxy/zbus/
+  - zbus 5.19.3, https://github.com/z-galaxy/zbus/
+  - zbus 6.12.0, https://github.com/z-galaxy/zbus/
+  - zbus_macros 5.19.3, https://github.com/z-galaxy/zbus/
+  - zbus_macros 6.12.0, https://github.com/z-galaxy/zbus/
   - zbus_names 4.3.5, https://github.com/z-galaxy/zbus/
+  - zbus_utils 6.3.0, https://github.com/z-galaxy/zbus/
   - zbus_xml 5.2.1, https://github.com/z-galaxy/zbus/
   - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
   - zvariant_derive 5.15.1, https://github.com/z-galaxy/zbus/
@@ -1819,6 +1820,8 @@ Used by, under each copyright line:
   - zerocopy-derive 0.8.66, https://github.com/google/zerocopy
 - Copyright (c) 2018-2026 The RustCrypto Project Developers
   - zeroize 1.9.2, https://github.com/RustCrypto/utils
+- Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
+  - zocket 0.3.0, https://github.com/z-galaxy/zocket
 - Copyright (c) zune-image developers
   - zune-core 0.5.6, https://github.com/etemesi254/zune-image
   - zune-jpeg 0.5.19, https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
@@ -2057,6 +2060,83 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
 OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+Used by:
+
+- zruntime 0.2.5, https://github.com/z-galaxy/zruntime
+
+```text
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
+benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
+(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
+```
+
+Used by:
+
+- zruntime 0.3.1, https://github.com/z-galaxy/zruntime
+
+```text
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
+```
+
 ## Unicode License v3
 
 Used by:
@@ -2186,7 +2266,7 @@ authorization of the copyright holder.
 
 Used by:
 
-- ksni 0.3.9, https://github.com/iovxw/ksni
+- ksni 0.4.0, https://github.com/iovxw/ksni
 
 ```text
 This is free and unencumbered software released into the public domain.

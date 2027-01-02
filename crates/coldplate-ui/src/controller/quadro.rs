@@ -11,29 +11,44 @@ use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
-use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::quadro::{EffectCopy, Target, changes, changes_animation, preview};
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::quadro::Target;
 use coldplate_proto::quadro::{Fan, LedField, NameSlot, Names, Setting, Settings};
 use slint::{ComponentHandle, ModelRc};
 
 pub(super) use self::fans::{nearest, plot, point_with, with_curve};
 pub(super) use self::write::add_unsent;
 use super::{Awaiting, Controller};
-use crate::{App, DeviceView, FanSetup, FlowAddress, OtherDevice, QuadroChange, SensorSetup};
+use crate::{App, DeviceView, OtherDevice, QuadroChange, SensorSetup};
 
+#[derive(Clone)]
 struct Edit<T = Settings> {
     before: T,
     after: T,
 }
 
-enum Pending {
-    Settings(Edit, DeviceView),
-    Names(Edit<Names>, DeviceView),
+impl<T: Clone> Edit<T> {
+    fn unchanged(now: &T) -> Self {
+        Self {
+            before: now.clone(),
+            after: now.clone(),
+        }
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Read {
+    /// The number of the read the page shows.
     query: u32,
+    /// The last number given to a request.
+    last: u32,
+    reads: write::Reads,
+    pause: slint::Timer,
+    writes: Vec<write::Writes>,
+    /// A change did not reach the QUADRO, and the page said so.
+    lost: bool,
+    /// Closing has waited long enough for the last change.
+    gave_up: bool,
     target: Option<Target>,
     chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
@@ -41,34 +56,47 @@ pub(super) struct Read {
     flow_small_fittings: bool,
     flow_other: bool,
     comparison: Option<coldplate_ipc::quadro::WindowsBackup>,
-    pending: HashMap<u32, (Target, Pending)>,
+    /// A backup on show, before it is restored.
+    copy: Option<Settings>,
     names: Option<Names>,
-    names_stale: bool,
-    renamed: bool,
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
-    kept: HashMap<String, (Target, Edit)>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     pub(super) devices_current: bool,
     missing: Vec<coldplate_ipc::Request>,
-    draft: Option<coldplate_ipc::quadro::Feed>,
+    feeding: HashMap<String, feeds::Feeding>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,
 }
 
 impl Read {
-    pub(super) fn disconnected(&mut self) -> Option<String> {
+    pub(super) fn disconnected(&mut self, typed: bool) -> Option<String> {
         self.feeds.clear();
         self.devices_current = false;
         self.missing.clear();
         self.chart_maxima.clear();
-        if self.pending.is_empty() {
+        let edit = self.edit.take();
+        let unsent = typed || edit.is_some_and(|edit| edit.before != edit.after);
+        let unsent = self.target.iter().filter(|_| unsent);
+        let unsent = unsent.map(|target| target.serial.clone());
+        let mut serials: Vec<_> = self
+            .writes
+            .drain(..)
+            .map(|writes| writes.target.serial)
+            .chain(self.feeding.drain().map(|(serial, _)| serial))
+            .chain(unsent)
+            .collect();
+        self.pause.stop();
+        self.names = None;
+        serials.sort();
+        serials.dedup();
+        if serials.is_empty() {
             return None;
         }
-        let devices: Vec<_> = self
-            .pending
-            .drain()
-            .map(|(_, (target, _))| Source::quadro(&target.serial).name)
+        self.lost = true;
+        let devices: Vec<_> = serials
+            .iter()
+            .map(|serial| Source::quadro(serial).name)
             .collect();
         Some(trf(
             "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs.",
@@ -196,21 +224,6 @@ fn difference_rows(
         .collect()
 }
 
-fn show_review(app: &App, notes: &[String], changes: &[QuadroChange]) {
-    let review: Vec<_> = notes
-        .iter()
-        .cloned()
-        .chain(
-            changes
-                .iter()
-                .map(|c| format!("{}   {} → {}", c.label, c.before, c.after)),
-        )
-        .collect();
-    app.set_setup_notes(notes.join("\n").into());
-    app.set_setup_changes(changes.into());
-    app.set_setup_review(review.join("\n").into());
-}
-
 impl Controller {
     pub(super) fn dropped_edit(&mut self, device: &str) {
         // i18n: {0} is a device; its settings are no longer those the person had started to change
@@ -222,54 +235,48 @@ impl Controller {
     }
 
     pub(super) fn clear_quadro(&mut self) {
+        self.settle_quadro();
         let target = self.quadro.target.take();
-        if let Some(target) = &target
-            && self.quadro.view == Some(DeviceView::Fans)
-            && let Some(edit) = self.quadro.edit.take_if(|edit| edit.before != edit.after)
-        {
-            self.quadro
-                .kept
-                .insert(target.serial.clone(), (target.clone(), edit));
-        }
         if target.is_some()
             && let Some(window) = self.window.upgrade()
         {
             let app = window.global::<App>();
             self.quadro.edit = None;
+            self.quadro.reads = write::Reads::default();
             self.quadro.comparison = None;
             app.set_setup_comparison("".into());
             app.set_setup_differences(ModelRc::default());
-            app.set_quadro_firmware_note("".into());
-            self.quadro.draft = None;
             self.quadro.lights = lighting::Lights::default();
             app.set_light_rows(ModelRc::default());
             app.set_light_controls(ModelRc::default());
-            app.set_only_lighting(false);
             app.set_quadro_feed(Default::default());
             app.set_fan_inputs(ModelRc::default());
-            app.set_review_outputs(ModelRc::default());
             self.quadro.view = None;
             self.quadro.names = None;
-            self.quadro.names_stale = false;
-            self.quadro.renamed = false;
             app.set_channel_names(ModelRc::default());
-            app.set_naming(false);
-            app.set_saved_name(false);
             app.set_channel_error("".into());
             app.set_fan_setups(ModelRc::default());
             app.set_sensor_setup(SensorSetup::default());
-            app.set_quadro_address(FlowAddress::default());
+            app.set_quadro_address(0);
             app.set_setup_file("".into());
             app.set_has_setup_copy(false);
-            show_review(&app, &[], &[]);
+            self.offer_quadro_copy(&app, None);
             app.set_setup_error("".into());
             app.set_saved_setup(false);
             app.set_saving_setup(false);
-            app.set_setup_written(false);
             app.set_can_restore_setup(false);
             app.set_setup_problem("".into());
             app.set_reading_setup(false);
         }
+    }
+
+    /// The firmware and the profile a QUADRO reports now.
+    fn quadro_version(&self, prefix: &str) -> Option<(u16, Option<u8>)> {
+        let number = |name| self.reading_raw(&format!("{prefix}{name}"));
+        Some((
+            number("firmware")? as u16,
+            number("profile").map(|profile| profile as u8),
+        ))
     }
 
     pub(super) fn follow_quadro(&mut self, app: &App, device: Option<&OtherDevice>) {
@@ -283,22 +290,27 @@ impl Controller {
             self.clear_quadro();
             return;
         };
-        let Some(firmware) = self.reading_raw(&format!("{}firmware", device.prefix)) else {
+        let Some((firmware, profile)) = self.quadro_version(&device.prefix) else {
             self.clear_quadro();
             return;
         };
         let target = Target {
             serial: device.serial.to_string(),
             demo: app.get_demo(),
-            profile: self
-                .reading_raw(&format!("{}profile", device.prefix))
-                .map(|n| n as u8),
-            firmware: firmware as u16,
+            profile,
+            firmware,
         };
         let view = Some(app.get_other_view());
         if self.quadro.target.as_ref() == Some(&target) && self.quadro.view == view {
             return;
         }
+        self.settle_quadro();
+        let known = self.quadro_writes().filter(|w| w.target == target);
+        let known = known.map(|writes| {
+            let names = writes.names().or(self.quadro.names.as_ref()).cloned();
+            let now = self.quadro.edit.as_ref().map(|edit| &edit.before);
+            (writes.settings().or(now).cloned(), names)
+        });
         self.clear_quadro();
         self.quadro.view = view;
         if view == Some(DeviceView::Rgbpx) {
@@ -312,50 +324,49 @@ impl Controller {
             label = trf("{0}, profile {1}", &[&label, &profile]);
         }
         app.set_setup_device(label.into());
-        if !coldplate_proto::versions::QUADRO.knows(target.firmware) {
-            app.set_quadro_firmware_note(
-                trf(
-                    "Coldplate does not know firmware {0} of the QUADRO. Check every output after a change.",
-                    &[&target.firmware],
-                )
-                .into(),
-            );
-        }
         self.show_quadro_sources(&device.prefix);
-        let busy = self
-            .quadro
-            .pending
-            .values()
-            .any(|(other, _)| other.serial == target.serial);
         self.quadro.target = Some(target);
-        if busy {
-            app.set_saving_setup(true);
-            return;
-        }
-        self.quadro.query = self.quadro.query.wrapping_add(1);
-        let query = self.quadro.query;
+        self.quadro.last = self.quadro.last.wrapping_add(1);
+        let query = self.quadro.last;
+        self.quadro.query = query;
         app.set_setup_session(query as i32);
-        app.set_reading_setup(true);
-        if app.get_can_name_quadro() && view != Some(DeviceView::Details) {
+        if let Some((settings, names)) = known {
+            self.quadro.edit = settings.as_ref().map(Edit::unchanged);
+            self.quadro.names = names;
+            self.show_names();
+            self.show_setup(app);
+        }
+        self.read_missing(app);
+    }
+
+    /// Asks for what the page needs. During a write that has to wait.
+    pub(super) fn read_missing(&mut self, app: &App) {
+        let (Some(target), Some(view)) = (&self.quadro.target, self.quadro.view) else {
+            return;
+        };
+        let serial = target.serial.clone();
+        let query = self.quadro.query;
+        let writing = self.quadro_writes().is_some();
+        let names = self.quadro.names.is_none() && view != DeviceView::Details;
+        let settings = self.quadro.edit.is_none() && view != DeviceView::Names;
+        app.set_reading_setup(settings || (names && view == DeviceView::Names));
+        if names && !app.get_can_name_quadro() {
+            if view == DeviceView::Names {
+                app.set_reading_setup(false);
+                app.set_setup_problem(
+                    tr("Update the Coldplate service to read and change QUADRO names.").into(),
+                );
+            }
+        } else if names && !writing {
+            let serial = serial.clone();
             self.send(
-                Request::ReadQuadroNames {
-                    serial: device.serial.to_string(),
-                    query,
-                },
+                Request::ReadQuadroNames { serial, query },
                 Awaiting::QuadroNames(query),
             );
-        } else if view == Some(DeviceView::Names) {
-            app.set_reading_setup(false);
-            app.set_setup_problem(
-                tr("Update the Coldplate service to read and change QUADRO names.").into(),
-            );
         }
-        if view != Some(DeviceView::Names) {
+        if settings && !writing {
             self.send(
-                Request::ReadQuadroSettings {
-                    serial: device.serial.to_string(),
-                    query,
-                },
+                Request::ReadQuadroSettings { serial, query },
                 Awaiting::Quadro(query),
             );
         }
@@ -376,13 +387,15 @@ impl Controller {
             .target
             .as_ref()
             .is_some_and(|unit| unit.serial == serial)
-            && !shown
-                .pending
-                .values()
-                .any(|(unit, _)| unit.serial == serial)
+            && !shown.pause.running()
+            && shown
+                .edit
+                .as_ref()
+                .is_none_or(|edit| edit.before == edit.after)
+            && self.quadro_writes().is_none()
             && shown.comparison.is_none()
             && !app.get_reading_setup()
-            && app.get_setup_review().is_empty()
+            && shown.copy.is_none()
         {
             self.read_quadro();
         }
@@ -393,17 +406,7 @@ impl Controller {
             return;
         };
         let fans: Vec<_> = Fan::all()
-            .map(|fan| FanSetup {
-                limits_pending: [
-                    Setting::MinimumPower(fan),
-                    Setting::MaximumPower(fan),
-                    Setting::HoldMinimumPower(fan),
-                    Setting::FallbackPower(fan),
-                ]
-                .into_iter()
-                .any(|limit| edit.before.get(limit) != edit.after.get(limit)),
-                ..fans::setup(&edit.after, fan)
-            })
+            .map(|fan| fans::setup(&edit.after, fan))
             .collect();
         app.set_fan_setups(fans.as_slice().into());
         app.set_sensor_setup(sensors::sensors(
@@ -415,124 +418,15 @@ impl Controller {
         self.show_quadro_feed(app);
         app.set_setup_file("".into());
         app.set_has_setup_copy(self.setup_copy().is_some_and(|path| path.is_file()));
-        app.set_can_restore_setup(edit.before == edit.after && self.previous_setup(app).is_some());
         app.set_saved_setup(false);
-        app.set_setup_error("".into());
-        app.set_low_setup(false);
-        let from = edit.before.aquabus_address();
-        let to = edit.after.aquabus_address();
-        app.set_quadro_address(FlowAddress {
-            session: self.quadro.query as i32,
-            from: i32::from(from),
-            to: i32::from(to),
-        });
-        if from != to {
-            let change = QuadroChange {
-                label: tr("Aquabus address").into(),
-                before: from.to_string().into(),
-                after: to.to_string().into(),
-            };
-            show_review(app, &[], &[change]);
-            return;
-        }
-        if let Some(led) = lighting::changed_slot(edit) {
-            app.set_only_lighting(true);
-            app.set_review_outputs(ModelRc::default());
-            let restoring = self.kept_quadro() == Some(&edit.after);
-            show_review(app, &lighting::slot_summary(edit, led, restoring), &[]);
-            if !app.get_can_copy_quadro_effects()
-                && EffectCopy::between(&edit.before, &edit.after).is_some()
-            {
-                app.set_setup_error(
-                    tr("Update the Coldplate service to duplicate or remove this effect.").into(),
-                );
-            } else if !app.get_can_change_quadro_slot() {
-                app.set_setup_error(
-                    tr("Update the Coldplate service to add, duplicate or remove a single colour.")
-                        .into(),
-                );
-            } else if lighting::slot_changes(app, &edit.before, &edit.after, self.kept_quadro())
-                .is_none()
-            {
-                app.set_setup_error(
-                    trf(
-                        "Keep LED controller {0} within LEDs 1 to 90.",
-                        &[&led.number()],
-                    )
-                    .into(),
-                );
-            }
-            return;
-        }
-        let mut outputs = Vec::new();
-        let list = edit.before.differences(&edit.after);
-        app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
-        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-        let names = self.quadro.names.as_ref();
-        let rows = difference_rows(&list, &edit.before, &edit.after, names, fahrenheit);
-        let mut lines = Vec::new();
-        if list
-            .iter()
-            .any(|d| matches!(d.setting, Setting::StartupTemperature(_)) && d.to > d.from)
-        {
-            lines.insert(
-                0,
-                tr("A higher startup temperature may delay the restart of a stopped fan or pump."),
-            );
-        }
-        lines.extend(coldplate_ipc::quadro::changed_overlaps(
-            &edit.before,
-            &edit.after,
-        ));
-        if list.iter().any(|d| !d.setting.is_lighting())
-            && let Some(line) = self
-                .quadro
-                .target
-                .as_ref()
-                .and_then(|target| self.aquabus_review_line(&target.serial))
-        {
-            lines.insert(0, line);
-        }
-        if !list.is_empty() {
-            if (!app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()))
-                || (!app.get_can_edit_quadro_effects()
-                    && changes_animation(&edit.before, &edit.after))
-            {
-                app.set_setup_error(
-                    tr("Update the Coldplate service to change QUADRO lighting.").into(),
-                );
-            } else {
-                match preview(&edit.before, &changes(&edit.before, &edit.after)) {
-                    Ok(review) => {
-                        app.set_low_setup(review.low);
-                        outputs.extend(review.outputs.iter().map(|f| f.index() as i32));
-                        let listed = |fans: &[Fan]| {
-                            fans.iter()
-                                .map(|f| names::numbered(names, NameSlot::Fan(*f)))
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        };
-                        if !review.source_risks.is_empty() {
-                            lines.insert(0, trn(
-                                "With the new source, output {0} could stop or run below 20 %.",
-                                "With the new source, outputs {0} could stop or run below 20 %.",
-                                review.source_risks.len(),
-                                &[&listed(&review.source_risks)],
-                            ));
-                        }
-                        if !review.outputs.is_empty() {
-                            lines.insert(
-                                0,
-                                trf("Affected outputs: {0}", &[&listed(&review.outputs)]),
-                            );
-                        }
-                    }
-                    Err(problem) => app.set_setup_error(problem.into()),
-                }
-            }
-        }
-        app.set_review_outputs(outputs.as_slice().into());
-        show_review(app, &lines, &rows);
+        app.set_quadro_address(edit.after.aquabus_address().into());
+        let problem = if edit.before == edit.after {
+            String::new()
+        } else {
+            self.quadro_step(app, edit).err().unwrap_or_default()
+        };
+        app.set_setup_error(problem.into());
+        self.show_quadro_state();
     }
 
     fn set_setup(&mut self, app: &App, setting: Setting, value: i32) {
@@ -543,6 +437,6 @@ impl Controller {
             app.set_setup_error(error.to_string().into());
             return;
         }
-        self.show_setup(app);
+        self.write_soon(app);
     }
 }

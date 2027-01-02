@@ -17,7 +17,7 @@ mod sensors;
 
 use controllers::{POINTS, PRESETS, SOURCES, STARTS, TARGETS};
 use fans::{ASSIGNMENTS, CONTROLLERS, MODES};
-pub(super) use list::{Step, change_list, previous_settings};
+pub(super) use list::{Step, change_list, forget_changes, previous_settings};
 use sensors::SOFTWARE;
 
 pub(super) fn folder(root: &Path, serial: &str, status: Status) -> PathBuf {

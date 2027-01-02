@@ -106,6 +106,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    QuadroFeeds(String),
     AquaeroSettings(u32),
     D5Settings(u32),
     D5Names(u32),
@@ -1115,8 +1116,6 @@ impl Controller {
             .apply_aquaero_feed());
         connect!(c, app, on_remove_missing_feed, |this, row, session| this
             .remove_missing_feed(row, session));
-        connect!(c, app, on_apply_quadro_feed, |this| this
-            .apply_quadro_feed());
         connect!(c, app, on_add_linux_page, |this, identity, prefix| {
             this.add_linux_page(&identity, &prefix)
         });
@@ -1156,13 +1155,12 @@ impl Controller {
         );
         connect!(c, app, on_edit_quadro_address, |this, address| this
             .edit_quadro_address(address));
-        connect!(c, app, on_apply_quadro_address, |this, review| this
-            .apply_setup(false, Some(review)));
         connect!(c, app, on_open_setup_copy, |this| this.open_setup_copy());
         connect!(c, app, on_restore_setup, |this, undo| this
             .restore_setup(undo));
-        connect!(c, app, on_apply_setup, |this, allow_low| this
-            .apply_setup(allow_low, None));
+        connect!(c, app, on_apply_setup, |this| this.apply_setup());
+        connect!(c, app, on_restore_setup_copy, |this| this
+            .restore_setup_copy());
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
         app.on_setup_point_with(quadro::point_with);
@@ -1400,6 +1398,7 @@ impl Controller {
             window.global::<App>().set_can_edit_aquaero_start(false);
             window.global::<App>().set_can_move_aquaero_fan(false);
             window.global::<App>().set_can_edit_aquaero_source(false);
+            window.global::<App>().set_can_remove_aquaero_source(false);
             window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
@@ -1461,7 +1460,7 @@ impl Controller {
             window.global::<App>().set_can_name_flow(false);
             window.global::<App>().set_can_check_volume(false);
         }
-        if let Some(message) = self.quadro.disconnected() {
+        if let Some(message) = self.quadro.disconnected(self.typed_name()) {
             self.problem(&message);
         }
         self.clear_quadro();
@@ -1683,7 +1682,8 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
-            Event::QuadroWritten { serial, query } => self.quadro_written(&serial, query),
+            Event::QuadroProfiles { .. } => {}
+            Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
                 self.flow_written(&serial, query);
@@ -1857,6 +1857,9 @@ impl Controller {
                     );
                     window.global::<App>().set_can_edit_aquaero_source(
                         protocol >= coldplate_ipc::AQUAERO_SOURCE_SINCE,
+                    );
+                    window.global::<App>().set_can_remove_aquaero_source(
+                        protocol >= coldplate_ipc::AQUAERO_CHANGES_SINCE,
                     );
                     window
                         .global::<App>()
@@ -2121,7 +2124,7 @@ impl Controller {
                 scaling,
                 units,
             } => {
-                self.quadro.set_feeds(quadros);
+                self.quadro_feeds_changed(quadros);
                 self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
@@ -2400,6 +2403,11 @@ impl Controller {
             Some(Awaiting::Quadro(query)) => {
                 if let Some(message) = failure {
                     self.quadro_failed(query, message);
+                }
+            }
+            Some(Awaiting::QuadroFeeds(serial)) => {
+                if failure.is_some() {
+                    self.quadro_feeds_refused(&serial);
                 }
             }
             Some(Awaiting::NameCopy) => {
