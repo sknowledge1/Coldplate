@@ -772,7 +772,8 @@ impl Session {
             | Request::ApplyQuadroNames { .. }
             | Request::ReadQuadroProfiles { .. }
             | Request::KeepQuadroProfile { .. }
-            | Request::SwitchQuadroProfile { .. } => Outcome::failed(tr("No QUADRO is available.")),
+            | Request::SwitchQuadroProfile { .. }
+            | Request::SetQuadroLed { .. } => Outcome::failed(tr("No QUADRO is available.")),
             request => return Continue(request),
         })
     }

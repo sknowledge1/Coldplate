@@ -216,12 +216,16 @@ impl Service {
             | Request::ApplyQuadroNames { .. }
             | Request::ReadQuadroProfiles { .. }
             | Request::KeepQuadroProfile { .. }
-            | Request::SwitchQuadroProfile { .. } => Some(if self.session.monitor().quadro {
-                let folders = crate::quadro::Folders {
-                    undo: self.session.before_write().to_owned(),
-                    profiles: self.session.profiles_folder().to_owned(),
-                };
-                self.quadros.settings(request, client, &folders)
+            | Request::SwitchQuadroProfile { .. }
+            | Request::SetQuadroLed { .. } => Some(if self.session.monitor().quadro {
+                let folders = self.quadro_folders();
+                let result = self.quadros.settings(request, client, &folders);
+                if let (Request::SwitchQuadroProfile { serial, .. }, Ok(())) = (request, &result) {
+                    let before = self.session.profile_status();
+                    self.session.quadro_profile_chosen(serial);
+                    self.hub.broadcast(&self.session.profile_news(before));
+                }
+                result
             } else {
                 Err(crate::quadro::off())
             }),

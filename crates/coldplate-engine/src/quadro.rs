@@ -1,4 +1,5 @@
 mod profiles;
+mod rules;
 mod undo;
 pub(crate) mod write;
 
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::{Feed, Monitor};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{Part, Target};
+use coldplate_ipc::quadro::{Part, Target, records};
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
     Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
@@ -181,6 +182,15 @@ impl Report {
                     serial, profile, ..
                 },
             ) => profiles::load(&folders.profiles_of(serial), *profile).map(Self::Settings),
+            (
+                Self::Settings(s),
+                Request::SetQuadroLed {
+                    controller,
+                    before,
+                    after,
+                    ..
+                },
+            ) => records::replaced(s, *controller, [before, after], previous).map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }
@@ -514,6 +524,12 @@ fn asked(request: &Request) -> Option<Asked<'_>> {
             read,
             ..
         }
+        | Request::SetQuadroLed {
+            serial,
+            query,
+            read,
+            ..
+        }
         | Request::KeepQuadroProfile {
             serial,
             query,
@@ -567,6 +583,7 @@ pub(crate) struct Watch {
     left: BTreeSet<u64>,
     /// Answers that need nothing from the device.
     ready: Vec<(u64, Event)>,
+    rules: rules::Rules,
 }
 
 impl Watch {
@@ -1081,6 +1098,8 @@ impl Watch {
         for client in left {
             self.left(client);
         }
+        let own = answers.extract_if(.., |(client, _)| *client == rules::RULES);
+        self.rules.answers.extend(own.map(|(_, event)| event));
         answers
     }
 
@@ -1112,7 +1131,7 @@ impl Watch {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -1399,6 +1418,109 @@ mod tests {
         (watch, serial)
     }
 
+    /// A QUADRO that sends readings but cannot be read, with four stored profiles.
+    pub(crate) struct Bench {
+        pub watch: Watch,
+        pub folders: Folders,
+        serial: String,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Bench {
+        pub fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let (watch, serial) = connected(folder.path());
+            let folders = folders(folder.path());
+            let now = settings().with_profile(1).unwrap();
+            profiles::fill(&folders.profiles_of(&serial), &now).unwrap();
+            Self {
+                watch,
+                folders,
+                serial,
+                _folder: folder,
+            }
+        }
+
+        /// Before the first live reading, with settings from earlier that must not be used.
+        pub fn silent(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.status = None;
+            let old = Report::Settings(preset(&settings(), 9000).with_profile(1).unwrap());
+            let reviews = &mut reader.reviews;
+            reviews.remember(rules::RULES, Kind::Settings, 1, (old, None));
+        }
+
+        pub fn sends_readings(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.last = Instant::now();
+            reader.status = Some(Status {
+                profile: Some(1),
+                firmware: 1033,
+                ..Status::default()
+            });
+        }
+
+        pub fn idle(&self) -> bool {
+            self.watch.jobs.is_empty()
+        }
+
+        /// The bytes the QUADRO had and the bytes it is about to get.
+        pub fn change(&self) -> [Vec<u8>; 2] {
+            let change = &self.watch.jobs[&self.serial]
+                .writing
+                .as_ref()
+                .unwrap()
+                .change;
+            [&change.original, &change.after].map(|report| report.bytes().to_vec())
+        }
+
+        /// The bytes [`Bench::read`] answers with, or those stored as a profile.
+        pub fn bytes(profile: u8) -> Vec<u8> {
+            let bytes = settings().with_profile(profile).unwrap();
+            bytes.as_report().to_vec()
+        }
+
+        /// Ends the write that runs, as if the QUADRO had taken and saved it.
+        pub fn wrote(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            let writing = job.writing.unwrap();
+            let report = Ok(hex::encode(writing.change.after.bytes()));
+            let answer = Kind::Settings.reply(&self.serial, writing.last, report, None);
+            self.watch.ready.push((writing.client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// Ends the read that runs, as if the QUADRO had answered it.
+        pub fn read(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            assert!(job.writing.is_none());
+            let (&client, &query) = job.clients.first_key_value().unwrap();
+            let now = settings().with_profile(1).unwrap();
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            let answer = (Report::Settings(now.clone()), None);
+            reader
+                .reviews
+                .remember(client, Kind::Settings, query, answer);
+            let report = Ok(hex::encode(now.as_report()));
+            let answer = Kind::Settings.reply(&self.serial, query, report, None);
+            self.watch.ready.push((client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// The profile that is being written, or nothing while no job runs or it reads.
+        pub fn loading(&self) -> Option<u8> {
+            let job = self.watch.jobs.get(&self.serial)?;
+            job.writing.as_ref()?.change.after.profile()
+        }
+
+        pub fn end(&mut self) {
+            while !self.watch.jobs[&self.serial].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            assert!(self.watch.settings_answers().is_empty());
+        }
+    }
+
     fn stored(answers: &[(u64, Event)]) -> Vec<coldplate_ipc::quadro::Profile> {
         match answers {
             [
@@ -1575,6 +1697,43 @@ mod tests {
             Event::QuadroSettings { previous: Some(undo), .. } if *undo == hex::encode(second.bytes())
         ));
         assert_eq!(run.watch.readers[SERIAL].loaded, [1]);
+    }
+
+    #[test]
+    fn an_led_record_changes_its_seventy_bytes_and_comes_back_whole() {
+        use coldplate_proto::octo::{Effect, LED_RECORD_LEN};
+        let folder = tempfile::tempdir().unwrap();
+        let folders = folders(folder.path());
+        let now = settings();
+        let led = coldplate_proto::quadro::LedController::from_number(3).unwrap();
+        let old = now.led(led);
+        let new = Effect::Rain.defaults(0, 0, 15);
+        let set = |before: &[u8], after: &[u8]| Request::SetQuadroLed {
+            serial: "00001-00002".to_owned(),
+            read: 7,
+            query: 8,
+            controller: 3,
+            before: hex::encode(before),
+            after: hex::encode(after),
+        };
+        let (old, new) = (old.to_bytes(), new.to_bytes());
+        let live = Report::Settings(now);
+        let after = live.edit(&set(&old, &new), None, &folders).unwrap();
+        let start = 0x18D + 2 * LED_RECORD_LEN;
+        let mut wanted = live.bytes()[..0x3BF].to_vec();
+        wanted[start..start + LED_RECORD_LEN].copy_from_slice(&new);
+        assert_eq!(after.bytes()[..0x3BF], wanted);
+        assert!(after.edit(&set(&old, &new), None, &folders).is_err());
+        let back = after.edit(&set(&new, &old), Some(&live), &folders);
+        assert_eq!(back.unwrap().bytes(), live.bytes());
+        assert!(matches!(
+            refusal(&set(&old, &new), String::new()),
+            Some(Event::QuadroSettings {
+                query: 8,
+                report: Err(_),
+                ..
+            })
+        ));
     }
 
     #[test]

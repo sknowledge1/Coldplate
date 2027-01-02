@@ -1,3 +1,4 @@
+pub const QUADRO_LED_RECORDS_SINCE: u32 = 83;
 pub const QUADRO_PROFILES_SINCE: u32 = 83;
 pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
@@ -53,6 +54,15 @@ enum Request {
         read: u32,
         query: u32,
         profile: u8,
+    },
+    /// Replaces one LED controller's record, both as hex. Answered like a change of the settings.
+    SetQuadroLed {
+        serial: String,
+        read: u32,
+        query: u32,
+        controller: u8,
+        before: String,
+        after: String,
     },
     SetQuadroFeeds {
         target: quadro::Target,

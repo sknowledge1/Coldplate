@@ -47,6 +47,24 @@ pub fn control_id(control: Control) -> u16 {
 }
 
 impl Snapshot {
+    /// What a fan that follows the controller `id` would be controlled by.
+    pub fn controller(&self, id: u16) -> Control {
+        if id == CONTROLLER_NONE {
+            return Control::None;
+        }
+        let two_point = id.checked_sub(CONTROLLER_TWO_POINT).and_then(|index| {
+            let sources = &self.controllers.as_ref()?.two_point;
+            let source = *sources.get(usize::from(index))?;
+            Some(Control::TwoPoint {
+                number: index + 1,
+                source,
+            })
+        });
+        two_point
+            .or_else(|| self.control_for(id))
+            .unwrap_or(Control::Unknown(id))
+    }
+
     pub fn control_for(&self, id: u16) -> Option<Control> {
         let bank = self.controllers.as_deref()?;
         if !movable(id) {
@@ -276,6 +294,23 @@ pub(super) mod tests {
         snapshot.writable = true;
         snapshot.set_sources([Some(3000); SOURCE_COUNT]);
         snapshot
+    }
+
+    #[test]
+    fn every_controller_a_fan_can_follow_is_known() {
+        let snapshot = snapshot(&fan_report());
+        for id in CONTROLLER_PID..coldplate_proto::aquaero::CONTROLLER_END {
+            let control = snapshot.controller(id);
+            assert!(!matches!(control, Control::Unknown(_)), "{id:#x}");
+            assert_eq!(control_id(control), id);
+        }
+        let bank = snapshot.controllers.as_ref().unwrap();
+        let last = Control::TwoPoint {
+            number: 16,
+            source: bank.two_point[15],
+        };
+        assert_eq!(snapshot.controller(CONTROLLER_TWO_POINT + 15), last);
+        assert_eq!(snapshot.controller(CONTROLLER_NONE), Control::None);
     }
 
     pub(in crate::aquaero) fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {

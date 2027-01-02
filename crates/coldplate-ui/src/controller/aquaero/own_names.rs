@@ -6,7 +6,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AQUAERO_NAMES_SINCE, Request};
 use slint::{Model, ModelRc, VecModel};
 
-use super::{controls, moves};
+use super::{control_info, controls};
 use crate::controller::{Awaiting, Controller};
 use crate::{App, AquaeroName};
 
@@ -107,12 +107,12 @@ impl Controller {
             source: u16::MAX,
             target: None,
         });
-        let used = self.aquaero.snapshot.iter().flat_map(controls);
+        let used = self.aquaero.shown().into_iter().flat_map(controls);
         for control in curves.chain(pids).chain(used.map(|(_, control)| control)) {
             if let Some(key) = control_key(control)
                 && !items.iter().any(|(known, _)| *known == key)
             {
-                items.push((key, moves::name(control, &Names::default())));
+                items.push((key, control_info(control, false, &Names::default()).0));
             }
         }
         for key in names.keys() {
@@ -181,5 +181,5 @@ fn stored_label(key: &str) -> Option<String> {
         },
         _ => return None,
     };
-    Some(moves::name(control, &Names::default()))
+    Some(control_info(control, false, &Names::default()).0)
 }

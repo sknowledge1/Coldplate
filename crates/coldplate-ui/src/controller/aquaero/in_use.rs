@@ -95,8 +95,8 @@ impl Controller {
             self.play.ui.temperature == crate::controller::settings::TemperatureUnit::Fahrenheit;
         let readings = self
             .aquaero
-            .snapshot
-            .iter()
+            .shown()
+            .into_iter()
             .flat_map(used)
             .map(|(_, (control, _))| {
                 let Some(source) =

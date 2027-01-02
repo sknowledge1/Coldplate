@@ -329,7 +329,8 @@ is available and after the timeout, until data returns.
 
 ### Service and window writes
 
-Coldplate's own limits, also for undo. Writes need structure 1200, hardware
+Coldplate's own limits, also for undo. The window has wider ones for fans,
+presets and targets. Writes need structure 1200, hardware
 5600/6000 and descriptor lengths 2707 for `0x0B` and 7 for `0x06`. A descriptor
 with a long item, push or pop is refused.
 

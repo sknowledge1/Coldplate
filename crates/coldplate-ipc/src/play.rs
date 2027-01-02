@@ -24,6 +24,25 @@ pub fn is_id(text: &str) -> bool {
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// The serial number of the QUADRO a [`Deed::DeviceProfile`] names. An OCTO's stands alone,
+/// so older versions look for an OCTO that does not exist.
+pub fn quadro_of(target: &str) -> Option<&str> {
+    let half = |part: &str| {
+        part.len() == 5
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && part.parse::<u16>().is_ok()
+    };
+    target.strip_prefix("quadro/").filter(|serial| {
+        serial
+            .split_once('-')
+            .is_some_and(|(first, second)| half(first) && half(second))
+    })
+}
+
+pub fn quadro_target(serial: &str) -> String {
+    format!("quadro/{serial}")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ControlKind {
@@ -1034,6 +1053,7 @@ pub enum WhenNone {
 pub struct GlobalProfileStatus {
     pub choosing: bool,
     pub waiting_for_octo: bool,
+    pub waiting_for_quadro: bool,
     pub disabled: bool,
 }
 
@@ -1042,6 +1062,16 @@ impl GlobalProfileStatus {
         match active {
             0 if self.choosing => Some(tr("No global profile is active yet.")),
             0 => Some(tr("No global profile is active.")),
+            // i18n: {0} is the number of the active global profile
+            _ if self.waiting_for_octo && self.waiting_for_quadro => Some(trf(
+                "Global profile {0} is waiting for its OCTO and its QUADRO before loading their device profiles.",
+                &[&active],
+            )),
+            // i18n: {0} is the number of the active global profile
+            _ if self.waiting_for_quadro => Some(trf(
+                "Global profile {0} is waiting for its QUADRO before loading a device profile.",
+                &[&active],
+            )),
             // i18n: {0} is the number of the active global profile
             _ if self.waiting_for_octo => Some(trf(
                 "Global profile {0} is waiting for its OCTO before loading a device profile.",
@@ -1508,6 +1538,29 @@ impl Accounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notice_names_every_device_a_global_profile_waits_for() {
+        let told = |octo, quadro| {
+            GlobalProfileStatus {
+                waiting_for_octo: octo,
+                waiting_for_quadro: quadro,
+                ..GlobalProfileStatus::default()
+            }
+            .notice(2)
+        };
+        for (octo, quadro) in [(true, false), (false, true), (true, true)] {
+            let text = told(octo, quadro).unwrap();
+            assert_eq!(
+                (text.contains("OCTO"), text.contains("QUADRO")),
+                (octo, quadro)
+            );
+        }
+        assert_eq!(told(false, false), None);
+        let older: GlobalProfileStatus =
+            serde_json::from_str(r#"{"waiting-for-octo":true}"#).unwrap();
+        assert!(older.waiting_for_octo && !older.waiting_for_quadro);
+    }
 
     #[test]
     fn an_override_takes_its_values_by_their_unit() {

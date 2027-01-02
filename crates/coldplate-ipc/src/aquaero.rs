@@ -20,6 +20,7 @@ mod fans;
 mod feeds;
 mod moves;
 mod names;
+mod page;
 mod software;
 mod source;
 mod start;
@@ -31,6 +32,7 @@ pub use changes::{GATHER, Outbox};
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
+pub use page::{Answer, Page, Undo, Unit};
 pub use software::{SoftwareChange, SoftwareEdit};
 pub use source::{SourceChange, SourceEdit};
 pub use start::{StartChange, StartEdit, parse_start};
@@ -240,10 +242,30 @@ impl Snapshot {
         whole(self.report.as_deref()?)
     }
 
+    /// The settings from before everything since the last save.
+    pub fn previous_settings(&self) -> Option<Settings> {
+        whole(self.previous_report.as_deref()?)
+    }
+
+    /// The same aquaero with other settings, as a page shows a change that is still on its way.
+    pub fn with_settings(&self, settings: &Settings) -> Result<Self, String> {
+        let Self {
+            outputs,
+            controllers,
+            report,
+            ..
+        } = Self::read(self.status, settings)?;
+        Ok(Self {
+            outputs,
+            controllers,
+            report,
+            ..self.clone()
+        })
+    }
+
     /// What takes back everything since the last save.
     pub fn undo(&self) -> Option<Vec<SettingChange>> {
-        let before = whole(self.previous_report.as_deref()?)?;
-        let changes = self.settings()?.differences(&before);
+        let changes = self.settings()?.differences(&self.previous_settings()?);
         Some(
             changes
                 .into_iter()
