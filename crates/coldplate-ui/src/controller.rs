@@ -125,6 +125,7 @@ enum Awaiting {
     Import,
     NameCopy,
     PageRename,
+    AquaeroName,
     Settings,
     Override(usize),
     Linked,
@@ -1001,6 +1002,8 @@ impl Controller {
             .accept_aquaero_file(accepted));
         connect!(c, app, on_name_aquaero, |this, serial, key, name| this
             .name_aquaero(&serial, &key, &name));
+        connect!(c, app, on_change_aquaero_names, |this, action| this
+            .change_stored_names(&action));
         connect!(c, app, on_follow_aquaero, |this, serial| this
             .choose_aquaero(&serial));
         connect!(c, app, on_read_d5, |this| this.read_d5());
@@ -1091,6 +1094,14 @@ impl Controller {
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_leak_feed, |this, field, value| this
             .edit_leak_feed(&field, value));
+        connect!(c, app, on_open_quadro_override, |this, channel, links| this
+            .open_quadro_override(channel, links));
+        connect!(
+            c,
+            app,
+            on_set_quadro_override_setting,
+            |this, key, value| this.set_quadro_override_setting(&key, &value)
+        );
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_edit_aquaero_feed, |this, field, value| this
@@ -1630,6 +1641,12 @@ impl Controller {
                 self.volume_answer(&serial, query, result);
             }
             Event::QuadroProfiles { .. } => {}
+            Event::QuadroOverrides {
+                serial,
+                overrides,
+                sent,
+                reported,
+            } => self.quadro_overrides_arrived(serial, overrides, sent, reported),
             Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
@@ -1745,6 +1762,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    self.quadro.feeds_units = protocol >= coldplate_ipc::QUADRO_SENSOR_UNITS_SINCE;
+                    self.quadro.overrides.known = protocol >= coldplate_ipc::QUADRO_OVERRIDES_SINCE;
+                    self.quadro.feeds_wide = protocol >= coldplate_ipc::QUADRO_WIDE_SCALE_SINCE;
                     window
                         .global::<App>()
                         .set_can_feed_aquaero(protocol >= coldplate_ipc::AQUAERO_FEEDS_SINCE);
@@ -2006,12 +2026,13 @@ impl Controller {
             }
             Event::SoftwareSensors {
                 quadros,
+                quadros_wide,
                 aquaeros,
                 sources,
                 scaling,
                 units,
             } => {
-                self.quadro_feeds_changed(quadros);
+                self.quadro_feeds_changed(coldplate_ipc::quadro::sources(&quadros, &quadros_wide));
                 self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
@@ -2405,6 +2426,7 @@ impl Controller {
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
                 | Awaiting::GlobalProfile(_)
+                | Awaiting::AquaeroName
                 | Awaiting::Other,
             )
             | None => {}
@@ -2925,12 +2947,6 @@ impl Controller {
         };
         octo.set_serial(device.serial.as_str().into());
         octo.set_firmware(device.firmware.to_string().into());
-        let known = &coldplate_proto::versions::OCTO;
-        octo.set_firmware_tested(if known.knows(device.firmware) {
-            "".into()
-        } else {
-            known.tested_text().into()
-        });
         octo.set_hardware(device.hardware.to_string().into());
 
         let fans: Vec<FanConfig> = Fan::all()

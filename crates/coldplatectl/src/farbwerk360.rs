@@ -24,8 +24,7 @@ use crate::saving::save_checked;
 use crate::through::{self, PAGE_ANSWER};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
-    firmware_note, keep_before_write, own_dump, preview_restore, print, refuse_foreign_bytes,
-    save_file,
+    keep_before_write, own_dump, preview_restore, print, refuse_foreign_bytes, save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
@@ -170,10 +169,9 @@ fn status(serial: Option<&str>) -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "farbwerk 360 on {}, firmware {}{}",
+        "farbwerk 360 on {}, firmware {}",
         device.path().display(),
-        status.firmware,
-        firmware_note(&versions::FARBWERK_360, status.firmware)
+        status.firmware
     )?;
     for (index, sensor) in status.temperatures.iter().enumerate() {
         if let Some(temperature) = sensor {

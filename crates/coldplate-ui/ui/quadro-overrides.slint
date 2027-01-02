@@ -1,0 +1,92 @@
+import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
+import { App, QuadroOverriding } from "state.slint";
+import { Panel, SelectableText } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+component Values inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> strip;
+    in property <QuadroOverriding> values;
+    property <string> scale: "\{@tr("Output scale factor")} \{(root.values.scale / 1000).to-fixed(3)} x";
+    spacing: 10px;
+    Label {
+        width: 155px;
+        text: root.label;
+        color: Theme.text-dim;
+    }
+
+    Label {
+        horizontal-stretch: 1;
+        text: !root.values.known ? "- - -"
+            : root.strip ? root.scale
+            : "\{@tr("Input offset")} \{(root.values.input / 100).to-fixed(1)} K, \{@tr("Output offset")} \{(root.values.output / 100).to-fixed(1)} %, \{root.scale}";
+    }
+}
+
+/// The override of one fan, or of the LED strip.
+export component QuadroOverrideRows inherits VerticalLayout {
+    in property <int> channel;
+    property <bool> strip: root.channel == 4;
+    property <bool> known: root.channel < App.quadro-overrides.length;
+    spacing: 10px;
+    HorizontalLayout {
+        height: 25px;
+        Label {
+            horizontal-stretch: 1;
+            text: root.strip ? "" : @tr("Controller override");
+        }
+
+        if root.known: OverrideIcons {
+            opened(links) => { App.open-quadro-override(root.channel, links); }
+        }
+    }
+
+    if !root.known: Label {
+        text: @tr("Update the Coldplate service to use overrides on a QUADRO.");
+    }
+    if root.known: Values {
+        // i18n: beside the override values Coldplate has sent to the QUADRO
+        label: @tr("Sent by Coldplate");
+        strip: root.strip;
+        values: App.quadro-overrides[root.channel].sent;
+    }
+    if root.known && App.quadro-overrides[root.channel].reported.known: Values {
+        // i18n: beside the override values the QUADRO itself names; they are not verified
+        label: @tr("Reported by the QUADRO");
+        values: App.quadro-overrides[root.channel].reported;
+    }
+    if root.known && App.quadro-overrides[root.channel].typed: Label {
+        color: Theme.text-dim;
+        text: @tr("A typed override stays in the QUADRO after Coldplate stops or is replaced by an older version, until the QUADRO restarts.");
+    }
+}
+
+export component StripOverride inherits Panel {
+    title: @tr("Brightness override");
+    QuadroOverrideRows { channel: 4; }
+}
+
+export component QuadroOverrideDialog inherits Rectangle {
+    property <int> asked: App.quadro-override-asked;
+    property <int> channel: App.quadro-override-open;
+    changed asked => {
+        if root.channel >= 0 { dialog.open(App.quadro-override-links); }
+    }
+    changed channel => {
+        if root.channel < 0 && dialog.is-open { dialog.close(); }
+    }
+    dialog := OverrideDialog {
+        width: 100%;
+        height: 100%;
+        settings: App.quadro-override-settings;
+        name: App.quadro-override-name;
+        scope: root.channel;
+        set(key, value) => { App.set-quadro-override-setting(key, value); }
+    }
+}

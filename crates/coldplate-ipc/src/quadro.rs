@@ -4,12 +4,14 @@ mod effects;
 mod lighting;
 pub mod records;
 mod undo;
+mod wide;
 mod windows;
 
 pub use crate::d5next::Profile;
 pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
+pub use wide::{Sources, WideChange, WideFeed, WideFeeds, adds_quadro_feed, sources};
 pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;
@@ -18,12 +20,12 @@ use std::path::{Path, PathBuf};
 use coldplate_proto::octo::LedRecord;
 use coldplate_proto::quadro::{
     CurvePoint, Fan, LedController, Lighting, NameSlot, Names, Setting, Settings, SoftwareSensor,
-    Status, pump_risk,
+    SoftwareValue, Status, pump_risk,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{tr, trf};
-use crate::{SettingChange, curve};
+use crate::{SettingChange, Unit, curve, values};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameChange {
@@ -80,9 +82,52 @@ pub struct Feed {
     pub offset_hundredths: i32,
 }
 
+/// The code of a unit in a software sensor packet, and its places after the decimal point.
+/// The recorded packets hold a reading in any other unit as missing.
+pub fn sent_as(unit: Unit) -> Option<(u8, u32)> {
+    Some(match unit {
+        Unit::Number => (0, 0),
+        Unit::Celsius | Unit::Fahrenheit => (3, 2),
+        Unit::Rpm => (4, 0),
+        Unit::Percent => (5, 2),
+        Unit::LitrePerHour | Unit::LitrePerMinute | Unit::GallonPerHour => (6, 1),
+        Unit::Watt => (7, 0),
+        Unit::MicrosiemensPerCentimetre => (8, 1),
+        _ => return None,
+    })
+}
+
+/// The unit of a software sensor that the QUADRO reports with this code, and its places.
+pub fn shown_as(code: u8) -> Option<(Unit, u32)> {
+    let unit = match code {
+        0 => Unit::Number,
+        3 => Unit::Celsius,
+        4 => Unit::Rpm,
+        5 => Unit::Percent,
+        6 => Unit::LitrePerHour,
+        7 => Unit::Watt,
+        8 => Unit::MicrosiemensPerCentimetre,
+        _ => return None,
+    };
+    Some((unit, sent_as(unit)?.1))
+}
+
+/// A fan takes the number of its software sensor for hundredths of a degree. 1200 rpm would be 12 °C.
+pub fn suits_a_fan(code: u8) -> bool {
+    matches!(code, 3 | 5)
+}
+
+/// The software sensors that fans have as their source, whatever their mode.
+pub fn sensors_of_fans(settings: &Settings) -> impl Iterator<Item = SoftwareSensor> {
+    Fan::all().filter_map(|fan| {
+        let number = settings.get(Setting::Source(fan)) - 4;
+        SoftwareSensor::from_number(usize::try_from(number).ok()?)
+    })
+}
+
 impl Feed {
     pub fn offered(info: &crate::HostSensorInfo) -> bool {
-        info.unit == crate::Unit::Celsius && Self::allowed(&info.id)
+        Self::allowed(&info.id) && !crate::pumps::is_set_power(&info.id)
     }
 
     fn allowed(id: &str) -> bool {
@@ -98,6 +143,24 @@ impl Feed {
             + 1000 * i128::from(self.offset_hundredths);
         let value = scaled / 1000;
         (-32766..=32766).contains(&value).then_some(value as i16)
+    }
+
+    /// What the QUADRO gets for a reading in hundredths of its unit.
+    pub fn sent(&self, raw: i64, unit: Unit) -> Option<SoftwareValue> {
+        let (code, places) = sent_as(unit)?;
+        let scaled = i128::from(raw) * i128::from(self.thousandths)
+            + 1000 * i128::from(self.offset_hundredths);
+        let value = if values::held_unit(unit) == unit {
+            scaled / 10_i128.pow(5 - places)
+        } else {
+            let held = values::to_held_unit(scaled as f64 / 100_000.0, unit);
+            let shifted = held * 10_f64.powi(places as i32);
+            (shifted + shifted.signum() * 1e-6).trunc() as i128
+        };
+        let raw = i16::try_from(value).ok()?;
+        (-32766..=32766)
+            .contains(&raw)
+            .then_some(SoftwareValue { raw, code })
     }
 }
 
@@ -126,11 +189,44 @@ impl Feeds {
             target: self.target.clone(),
             before: self.slots.clone(),
             after: after.slots.clone(),
+            wide: None,
         }
     }
 
     pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
         self.to(&self.with(sensor, replacement))
+    }
+}
+
+/// The overrides of one QUADRO: its four fans, then the LED strip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Overrides {
+    pub serial: String,
+    pub channels: Vec<crate::FanOverride>,
+}
+
+impl Overrides {
+    /// Nothing is overridden and nothing is linked.
+    pub fn is_none(&self) -> bool {
+        self.channels.iter().all(|one| one.is_none() && !one.linked)
+    }
+}
+
+/// The values of an override as numbers of a packet: hundredths, hundredths, thousandths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Overriding {
+    pub input_offset: i16,
+    pub output_offset: i16,
+    pub output_scale: i16,
+}
+
+impl From<coldplate_proto::quadro::Override> for Overriding {
+    fn from(one: coldplate_proto::quadro::Override) -> Self {
+        Self {
+            input_offset: one.input_offset,
+            output_offset: one.output_offset,
+            output_scale: one.output_scale,
+        }
     }
 }
 
@@ -559,6 +655,48 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour};
+
+    #[test]
+    fn a_software_sensor_gets_the_recorded_code_and_places_of_its_unit() {
+        let feed = |thousandths, offset_hundredths| Feed {
+            sensor: 1,
+            source: "x".into(),
+            thousandths,
+            offset_hundredths,
+        };
+        let sent = |feed: Feed, hundredths, unit| {
+            feed.sent(hundredths, unit)
+                .map(|value| (value.raw, value.code))
+        };
+        assert_eq!(sent(feed(2500, 100), 300, Unit::Celsius), Some((0x352, 3)));
+        for (hundredths, unit, expected) in [
+            (4200, Unit::Number, (42, 0)),
+            (2345, Unit::Celsius, (2345, 3)),
+            (-2345, Unit::Celsius, (-2345, 3)),
+            (7700, Unit::Fahrenheit, (2500, 3)),
+            (120_000, Unit::Rpm, (1200, 4)),
+            (5050, Unit::Percent, (5050, 5)),
+            (12_340, Unit::LitrePerHour, (1234, 6)),
+            (200, Unit::LitrePerMinute, (1200, 6)),
+            (1000, Unit::GallonPerHour, (378, 6)),
+            (6599, Unit::Watt, (65, 7)),
+            (12_340, Unit::MicrosiemensPerCentimetre, (1234, 8)),
+        ] {
+            assert_eq!(sent(feed(1000, 0), hundredths, unit), Some(expected));
+            let (shown, places) = shown_as(expected.1).unwrap();
+            assert_eq!(shown, values::held_unit(unit));
+            assert_eq!(sent_as(unit), Some((expected.1, places)));
+        }
+        for unit in [Unit::Volt, Unit::Kelvin, Unit::Bar, Unit::Hertz] {
+            assert_eq!(sent(feed(1000, 0), 100, unit), None, "{unit:?}");
+        }
+        assert_eq!(sent(feed(1000, 0), 3_276_700, Unit::Rpm), None);
+        assert_eq!(
+            sent(feed(1000, 0), 3_276_600, Unit::Rpm),
+            Some((32766, 4)),
+            "the highest value, one below the mark for no value"
+        );
+    }
 
     #[test]
     fn only_edited_name_slots_and_the_checksum_change() {

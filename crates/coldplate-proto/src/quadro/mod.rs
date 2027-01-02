@@ -12,7 +12,10 @@ mod settings;
 mod status;
 mod templates;
 
-pub use bulk::{SoftwareValues, software_sensor_packet};
+pub use bulk::{
+    Overrides, STRIP_CHANNEL, SoftwareValue, SoftwareValues, override_packet,
+    software_sensor_packet,
+};
 pub use names::{NameSlot, Names};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::Setting;
@@ -21,7 +24,7 @@ pub use status::{FanStatus, Status};
 pub use templates::Template;
 
 pub use crate::octo::{
-    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, Kind, MAX_NAME_LEN, NameError,
+    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, Kind, MAX_NAME_LEN, NameError, Override,
     ParseValueError, SoftwareSensor, Temperature, TemperatureSensor,
 };
 

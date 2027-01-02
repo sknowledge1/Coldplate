@@ -32,6 +32,11 @@ fn given(names: Option<&Names>, slot: NameSlot) -> Option<String> {
     (!name.is_empty() && !name.chars().any(char::is_control)).then(|| name.to_owned())
 }
 
+/// The name of a channel, or what it is without one.
+pub(super) fn shown(names: Option<&Names>, slot: NameSlot) -> String {
+    given(names, slot).unwrap_or_else(|| channel(slot).1)
+}
+
 pub(super) fn numbered(names: Option<&Names>, slot: NameSlot) -> String {
     let label = channel(slot).1;
     match given(names, slot) {

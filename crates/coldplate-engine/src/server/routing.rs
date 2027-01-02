@@ -10,6 +10,8 @@ impl Service {
                 request,
                 Request::SetLeakshieldFeed { .. }
                     | Request::SetQuadroFeeds { .. }
+                    | Request::SetQuadroOverride { .. }
+                    | Request::LinkQuadroOverride { .. }
                     | Request::SetAquaeroFeeds { .. }
                     | Request::SetAquaeroName { .. }
             ) {
@@ -59,7 +61,9 @@ impl Service {
             | Request::ApplyAquaeroSettings { .. }
             | Request::SaveAquaeroProfile { .. }
             | Request::LoadAquaeroProfile { .. }
-            | Request::SetAquaeroClock { .. } => {
+            | Request::SetAquaeroClock { .. }
+            | Request::ReadAquaeroNames { .. }
+            | Request::WriteAquaeroNames { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };
@@ -268,8 +272,9 @@ impl Service {
             target,
             before,
             after,
+            wide,
         } = request
-            && after.iter().any(|slot| !before.contains(slot))
+            && coldplate_ipc::quadro::adds_quadro_feed(before, after, wide.as_ref())
             && !self
                 .quadros
                 .target(&target.serial)
@@ -281,6 +286,14 @@ impl Service {
                     message: tr("Wait for live readings from this QUADRO and try again."),
                 }],
             );
+            return true;
+        }
+        if let Request::SetQuadroOverride { serial, .. }
+        | Request::LinkQuadroOverride { serial, .. } = request
+            && self.quadros.target(serial).is_none()
+        {
+            let message = tr("Wait for live readings from this QUADRO and try again.");
+            self.hub.reply(client, &[Event::Failed { message }]);
             return true;
         }
         if let Request::SetAquaeroFeeds {

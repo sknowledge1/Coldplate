@@ -4,7 +4,7 @@ use coldplate_proto::farbwerk360::{Controller, Route, Setting, Settings, Status}
 use serde::{Deserialize, Serialize};
 
 use super::{Edit, Slot, apply, changes, invalid, put_back_edit};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::{SettingChange, folders, hex};
 
 pub const FILE_NAME: &str = "farbwerk360-settings.json";
@@ -85,16 +85,10 @@ impl Target {
                 "This backup belongs to another farbwerk 360. Select that device and try again.",
             ));
         }
-        if self.firmware != file.device.firmware {
-            return Err(trf(
-                "The backup is for firmware {0}. This farbwerk 360 reports firmware {1}.",
-                &[&file.device.firmware, &self.firmware],
-            ));
-        }
         let settings = Settings::from_report(&hex::decode(&file.settings).ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
         Ok(Backup {
-            device: file.device,
+            device: self.clone(),
             settings,
         })
     }

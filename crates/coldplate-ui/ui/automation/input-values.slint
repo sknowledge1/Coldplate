@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icon, Icons } from "../icons.slint";
-import { Button, KeyFocus, PageScroll, SelectableText, Slider } from "../widgets.slint";
+import { Button, KeyFocus, PageScroll, SelectableText, Slider, ValueKeys } from "../widgets.slint";
 import { PropLine } from "../props.slint";
 import { ControlCard, Data, Play, PropRow } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
@@ -65,7 +65,7 @@ component Dial inherits Rectangle {
             accessible-role: none;
         }
     }
-    TouchArea {
+    touch := TouchArea {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                 keys.focus();
@@ -74,7 +74,8 @@ component Dial inherits Rectangle {
         }
         moved => { if self.pressed { root.point(self.mouse-x, self.mouse-y); } }
     }
-    keys := KeyFocus {
+    keys := ValueKeys {
+        pointer-over: touch.has-hover;
         ring-radius: 46px;
         arrows: true;
         ends: true;

@@ -1,6 +1,6 @@
 import { Card, Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { AreaChart, KeyFocus, NumberField, SelectableText, Slider } from "widgets.slint";
+import { AreaChart, KeyFocus, NumberField, SelectableText, Slider, ValueKeys } from "widgets.slint";
 import { Prim, PageElement, Pages, RingStretch } from "state.slint";
 
 export component PrimView inherits Rectangle {
@@ -755,7 +755,8 @@ export component ControlElement inherits Rectangle {
                 background: Card.accent;
             }
 
-            KeyFocus {
+            ValueKeys {
+                pointer-over: turn.has-hover;
                 enabled: root.enabled;
                 on-card: true;
                 arrows: true;

@@ -29,10 +29,10 @@ Windows software. Matching it is in progress for every device beyond detection:
 | Part | On a real OCTO 1021 unless stated |
 |---|---|
 | Output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. Start boost, speed, current and the no-speed flag were checked. Main at #883, no fan: reported power followed a water curve, limits and fallback, and two device profiles were saved and loaded. Settings and names were restored byte for byte. |
-| Software sensors | Main at #883 sent sensors 1 and 9 every [unit](docs/devices/octo-protocol.md#software-sensors-selector-0x04) it uses. All were reported correctly. |
-| Controller override | On output 8 without a fan, offsets and scales gave the expected reported power. Values out of range were refused. A normal stop released linked parts. Simulated only: profile changes, holding temperatures, Home Assistant wakes. |
+| Software sensors | Main at #883 sent sensors 1 and 9 every [unit](docs/devices/octo-protocol.md#software-sensors-selector-0x04) it uses. All read back correctly. |
+| Controller override | On output 8 without a fan, offsets and scales gave the expected reported power. Out-of-range values were refused. A normal stop released linked output parts. Simulated only: releasing input offsets, profile changes, holding temperatures, Home Assistant wakes. |
 | Names, copies and saves | The service renamed output 8 and put it back, with a copy before each of four writes. Failures and lost devices: simulated only. Open: whether a restart keeps the device file open and reads before a save fit the 5 s sleep delay. |
-| Flow | No meter was connected. The scale agrees with the Windows software on 1019 and 1021, not on 1020, where it follows another project's recording. Scales and 1020's alarm limit unit need a check. |
+| Flow | No meter connected. The scale agrees with the Windows software on 1019 and 1021, not on 1020, where it follows another project's recording. Scales and 1020's alarm limit unit need a check. |
 | The window | Simulated only: fan power, offsets, flow correction, profiles, LED colours and refused writes. |
 | Choosing a unit | Simulated only. Matching USB and status serials and switching with an OCTO open need checks. |
 | Lighting | Simulated only. 18 greys matched a Windows recording on a virtual OCTO. Sound packets match the Windows software, gain and filter triggers approximately. Untested: physical LEDs, real portals, Flatpak capture. |

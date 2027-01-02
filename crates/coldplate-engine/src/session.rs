@@ -45,6 +45,7 @@ mod loops;
 pub(crate) mod older_window;
 mod overrides;
 mod profiles;
+pub mod quadro_overrides;
 mod recovery;
 mod remote;
 mod removal;
@@ -177,6 +178,8 @@ pub struct Session {
         coldplate_ipc::quadro::Target,
         coldplate_proto::quadro::SoftwareValues,
     )>,
+    quadro_override_packets: BTreeMap<String, coldplate_proto::quadro::Overrides>,
+    quadros_held: BTreeMap<String, quadro_overrides::Held>,
     device: Option<Device>,
     octo_changed: Option<Instant>,
     octo_connection: u64,
@@ -349,19 +352,19 @@ fn automation_readings(config: &Config) -> impl Iterator<Item = (String, String)
 fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
     let used = |saved: &str| saved.strip_prefix("host/").unwrap_or(saved) == id;
     let mut places = Vec::new();
-    let quadros = config.quadro_feeds.iter().map(|set| {
-        (
-            crate::readings::Source::quadro(&set.target.serial).name,
-            &set.slots,
-        )
+    let quadros = config.quadro_sources().into_iter().flat_map(|set| {
+        let name = crate::readings::Source::quadro(&set.target.serial).name;
+        let slots = set.slots.into_iter();
+        slots.map(move |slot| (name.clone(), slot.sensor, slot.source))
     });
-    let aquaeros = config.aquaero_feeds.iter().map(|set| {
+    let aquaeros = config.aquaero_feeds.iter().flat_map(|set| {
         let source = crate::readings::Source::aquaero_usb(&set.serial, "aquaero");
-        (source.name, &set.slots)
+        let slots = set.slots.iter();
+        slots.map(move |slot| (source.name.clone(), slot.sensor, slot.source.clone()))
     });
-    for (name, slots) in quadros.chain(aquaeros) {
-        for slot in slots.iter().filter(|s| used(&s.source)) {
-            places.push(trf("{0}, software sensor {1}", &[&name, &slot.sensor]));
+    for (name, sensor, source) in quadros.chain(aquaeros) {
+        if used(&source) {
+            places.push(trf("{0}, software sensor {1}", &[&name, &sensor]));
         }
     }
     for (index, saved) in config.software_sensors.iter().enumerate() {
@@ -505,6 +508,8 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
+            quadro_override_packets: BTreeMap::new(),
+            quadros_held: BTreeMap::new(),
             aquaero_packets: Vec::new(),
             runtime: start.runtime,
             output_last: Vec::new(),
@@ -1659,6 +1664,7 @@ impl Session {
                 devices: self.seen.clone(),
             },
         ];
+        events.extend(self.quadro_overrides_events());
         events.extend(self.device_events());
         if !self.history.is_empty() {
             events.push(Event::History {
@@ -1836,6 +1842,7 @@ impl Session {
     fn software_sensors_event(&self) -> Event {
         Event::SoftwareSensors {
             quadros: self.config.quadro_feeds.clone(),
+            quadros_wide: self.config.quadro_wide_feeds.clone(),
             aquaeros: self.config.aquaero_feeds.clone(),
             sources: self.config.software_sensors.to_vec(),
             scaling: self.config.software_scaling.to_vec(),

@@ -1,4 +1,5 @@
 import { PlotPoint } from "state-shared.slint";
+import { D5PageChange } from "state-d5next.slint";
 
 export struct AquaeroName {
     serial: string,
@@ -6,6 +7,21 @@ export struct AquaeroName {
     key: string,
     label: string,
     name: string,
+}
+
+export struct AquaeroStoredNames {
+    shown: bool,
+    reading: bool,
+    writing: bool,
+    ready: bool,
+    note: string,
+    refused: string,
+    other-refused: string,
+    can-replace: bool,
+    missing: [D5PageChange],
+    other: [D5PageChange],
+    unused: [D5PageChange],
+    previous: [D5PageChange],
 }
 
 export struct AquaeroRow {

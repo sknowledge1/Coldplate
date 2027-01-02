@@ -1,12 +1,12 @@
 import { PlotPoint, AxisTick, ChartData, SourceChoice, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
-import { QuadroLight, SensorFeed, QuadroChange } from "state-quadro.slint";
+import { QuadroLight, SensorFeed, QuadroChange, QuadroOverride } from "state-quadro.slint";
 import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readings } from "state-farbwerk.slint";
 import { D5Names, D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
-import { AquaeroAlarmActions, AquaeroAlarmPage, AquaeroName, AquaeroSetup, AquaeroTimers } from "state-aquaero.slint";
+import { AquaeroAlarmActions, AquaeroAlarmPage, AquaeroName, AquaeroSetup, AquaeroStoredNames, AquaeroTimers } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
@@ -81,6 +81,15 @@ export global App {
     in property <[string]> feed-sources;
     in property <int> feed-session;
     callback edit-quadro-feed(field: string, value: int);
+    /// Of the four fans, then of the LED strip. Empty with an older service.
+    in property <[QuadroOverride]> quadro-overrides;
+    in property <[PropRow]> quadro-override-settings;
+    in property <string> quadro-override-name;
+    in property <int> quadro-override-open: -1;
+    in property <int> quadro-override-asked;
+    in property <bool> quadro-override-links;
+    callback open-quadro-override(channel: int, links: bool);
+    callback set-quadro-override-setting(key: string, value: string);
     in property <[string]> missing-feeds;
     in property <int> missing-feed-session;
     callback remove-missing-feed(row: int, session: int);
@@ -158,6 +167,8 @@ export global App {
     in property <bool> can-name-aquaero;
     in property <[AquaeroName]> aquaero-names;
     callback name-aquaero(serial: string, key: string, name: string);
+    in property <AquaeroStoredNames> aquaero-stored-names;
+    callback change-aquaero-names(string);
     in property <bool> can-feed-aquaero;
     in property <SensorFeed> aquaero-feed;
     in property <[string]> aquaero-feed-sources;

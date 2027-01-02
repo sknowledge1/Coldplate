@@ -28,11 +28,28 @@ export struct QuadroChange {
     after: string,
 }
 
+export struct QuadroOverriding {
+    known: bool,
+    /// In hundredths.
+    input: int,
+    output: int,
+    /// In thousandths.
+    scale: int,
+}
+
+export struct QuadroOverride {
+    sent: QuadroOverriding,
+    reported: QuadroOverriding,
+    typed: bool,
+}
+
 export struct SensorFeed {
     sensor: int,
     source: int,
     multiplier: int,
+    /// In hundredths, thousandths if wide.
     offset: int,
+    wide: bool,
     saved: string,
     input: string,
     preview: string,
@@ -44,4 +61,8 @@ export struct SensorFeed {
     current: string,
     last-sent: string,
     fed: string,
+    /// Of the offset, "K" if empty.
+    unit: string,
+    /// Why nothing is sent, if not because the input is missing.
+    refused: string,
 }

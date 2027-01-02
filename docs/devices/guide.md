@@ -28,7 +28,8 @@ See [the tests](../../TESTED.md).
   to 12 change only on the aquaero.
 - Coldplate's virtual sensors reach a curve through a software sensor. What fans do without a value
   is unknown.
-- **Names** stay in Coldplate. Flow 2 reads zero with its input off.
+- **Names** stay in Coldplate. An aquaero 6 can take them (simulated only).
+- Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same source, live if any.
 
@@ -90,7 +91,7 @@ old state could hold the relay.
   cannot tell the edition.
 - A fan can report **0 rpm** even with power at the output.
 - **Restore Original** needs everything but the fan power unchanged. A fan power file opens only on the same
-  pump, firmware and fan mode. It holds the serial number.
+  pump and fan mode. It holds the serial number.
 
 ## D5 NEXT
 
@@ -152,15 +153,15 @@ old state could hold the relay.
 - **Any output can drive a pump, and changes are written without a question**, also one that stops it. Check
   followers, fallback power, limits and calibration. **Restore Previous** takes back all changes since the last save.
 - **Automatic Setup** replaces all 16 curve points and the startup temperature. A higher one may delay a restart.
-  Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
-- An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.
+- A typed **controller override** stays until the QUADRO restarts, also without Coldplate.
+- An aquaero on the aquabus can control the outputs instead.
 - **Software sensors:** sending replaces all 16 readings, so stop other senders first. Only slots 1–8 are
   confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware
-  pauses sending. Check fallback power before **Remove Source**.
+  pauses sending. Check fallback power before **Remove Source**. A fan's sensor
+  takes only °C and %. Other units mean fallback power.
 - Backups leave out software sensor sources, the aquabus address and LED controllers whose effect differs.
-- New animations start from [settings recorded on firmware 1028](quadro-protocol.md#templates), untested on others.
 
 ## RGBpx
 

@@ -71,10 +71,10 @@ log lacks a crash, try `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
-| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fans take their fallback power. A normal stop returns linked output offsets below 0 and scales below 1 to neutral. Other overrides stay, after a crash all of them. |
-| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. It does not restart in safe mode. |
+| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fallback power applies. A normal stop returns linked offsets below 0 and scales below 1 to neutral, except input offsets of OCTO fans running on purely falling curves. On other falling curves or targets this can slow a pump. Other overrides stay, after a crash all. |
+| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. No restart in safe mode. |
 | Power loss | An OCTO can start with old settings. |
-| Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. Ending safe mode alone leaves them off. |
+| Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. |
 
 ### What a hardware monitor switch stops
 
@@ -122,7 +122,7 @@ starts is fine. Use one account. The service, and others in your account, keep
 running after logout. Opening programs and sharing an X11 screen may fail.
 
 Turn it off with **Remove Startup** before you change packages or move the
-AppImage, then restart. Turn login start back on if you want it. After
+AppImage, then restart. After
 interrupted setup, turn it off and try again.
 
 **By hand**, set up the [unit](#the-systemd-unit) and group access:
@@ -256,7 +256,7 @@ puts them in a device report.
 | Device | Missing |
 |---|---|
 | OCTO | The Windows software cannot read Coldplate's backups. |
-| QUADRO | Profile switching, effects beyond the six recorded, non-temperature feeds, applying XML backups |
+| QUADRO | Profile switching, effects beyond the six recorded, applying XML backups |
 | aquaero 5 and 6 | General restore, aquabus setup, alarm and timer edits on the 5, PID tuning, PID sources |
 | aquaero 4 | Everything but readings and sensor names |
 | D5 NEXT | Temperature sources, flow calibration, software feeds, lighting beyond the pump's own LEDs |
@@ -277,10 +277,10 @@ still match the last save.
 
 | Device | What to know |
 |---|---|
-| OCTO | Another serial or firmware only warns: check the target before **Import Anyway**. Import writes settings first and leaves out the second flow name. A rename also saves pending edits. **Review Saved Names** restores names. |
+| OCTO | Another serial only warns: check the target before importing. Import writes settings first and leaves out the second flow name. A rename also saves pending edits. **Review Saved Names** restores names. |
 | Interrupted OCTO change | Check settings, pump power and names, and answer an open profile question first. **Retry Save** saves the current values and cancels a waiting profile. It does not repeat the change. |
 | QUADRO | A backup leaves names alone. **Restore Previous** undoes everything since the last save, not a direct write or other firmware. |
-| D5 NEXT, high flow NEXT, farbwerk 360 | One page at a time. JSON needs matching device and firmware. Unknown settings and counters stay. Names have their own undo. farbwerk 360 lighting comes back one controller at a time. |
+| D5 NEXT, high flow NEXT, farbwerk 360 | One page at a time. JSON needs the same device, any firmware. Unknown settings and counters stay. Names have their own undo. farbwerk 360 lighting comes back one controller at a time. |
 | aquaero | **Restore Previous** undoes unsent changes, otherwise everything since the last save. Changes are saved after 4 s. Power loss is untested. |
 
 ## The command line
