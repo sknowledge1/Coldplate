@@ -2,15 +2,17 @@ use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use coldplate_ipc::rgbpx::{
+    BySource,
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
-    SPEED, controls, random_replaces_colours,
+    Driven, INTENSITY, ROTATION, SPEED, SourceCurve, by_source, choose_source, controls,
+    leftover_flags, random_replaces_colours,
 };
 use coldplate_ipc::values;
 use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
-    CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
-    LED_SOURCE_NONE, LedController, LedField, LedRecord, MAX_NAME_LEN, NameSlot, STRIP_COUNT,
-    STRIP_LEDS, Setting, SoftwareSensor, controllers_of, strip_of,
+    CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, Hsv, LED_SOURCE_NONE, LedController, LedField,
+    LedRecord, MAX_NAME_LEN, NameSlot, STRIP_COUNT, STRIP_LEDS, Setting, SoftwareSensor,
+    controllers_of, strip_of,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -31,6 +33,7 @@ pub(super) use foreign::{code_name, foreign_note};
 #[derive(Default)]
 pub(super) struct Rgbpx {
     selected: Option<LedController>,
+    span_before_effect: Option<(LedController, (i16, i16))>,
     panel: Option<panel::PanelEdit>,
     pub(super) override_open: Option<usize>,
     draft: Option<(usize, FanOverride)>,
@@ -174,20 +177,33 @@ pub(super) fn effect_description(effect: Effect) -> &'static str {
     }
 }
 
-fn speed_flag_label(effect: Effect) -> Option<&'static str> {
-    match effect {
-        Effect::BarGraph | Effect::ColourGradient => {
-            Some(tr_static("Control the rotation by the data source"))
-        }
-        Effect::ColourSwitch => Some(tr_static("Control the brightness by the data source")),
-        Effect::SingleColour | Effect::Flame => None,
-        effect if effect.follows_sound() || effect.follows_screen() => None,
-        _ => Some(tr_static("Control the speed by the data source")),
+fn switch_label(driven: Driven) -> &'static str {
+    match driven {
+        Driven::Speed => tr_static("Control the speed by the data source"),
+        Driven::Rotation => tr_static("Control the rotation by the data source"),
+        Driven::Intensity => tr_static("Control the intensity by the data source"),
+        Driven::Brightness => tr_static("Control the brightness by the data source"),
+        Driven::Saturation => tr_static("Control the saturation by the data source"),
     }
 }
 
-fn has_brightness_flag(effect: Effect) -> bool {
-    !(effect == Effect::ColourSwitch || effect.follows_sound() || effect.follows_screen())
+fn output_label(driven: Driven) -> &'static str {
+    match driven {
+        Driven::Speed | Driven::Rotation => tr_static("Speed there in %"),
+        Driven::Intensity => tr_static("Intensity there in %"),
+        Driven::Brightness => tr_static("Brightness there in %"),
+        Driven::Saturation => tr_static("Saturation there in %"),
+    }
+}
+
+/// The slider that has no effect while the data source controls the same thing.
+fn replaced_slider(driven: Driven) -> Option<&'static str> {
+    match driven {
+        Driven::Speed => Some(SPEED),
+        Driven::Rotation => Some(ROTATION),
+        Driven::Intensity => Some(INTENSITY),
+        Driven::Brightness | Driven::Saturation => None,
+    }
 }
 
 const SOURCES: std::ops::RangeInclusive<i32> = 0..=36;
@@ -195,14 +211,6 @@ const SOURCES: std::ops::RangeInclusive<i32> = 0..=36;
 pub(super) fn shown_colour(colour: Hsv) -> Colour {
     let (red, green, blue) = colour.to_rgb();
     Colour::rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
-}
-
-fn brightness_tenths(raw: u8) -> f64 {
-    (f64::from(raw) * 1000.0 / 255.0).round() / 10.0
-}
-
-fn brightness_raw(percent: f64) -> i32 {
-    (percent * 2.55 + 1e-9).floor().clamp(0.0, 255.0) as i32
 }
 
 fn sound_parts(
@@ -404,7 +412,7 @@ pub(super) fn effect_rows(
     }
 }
 
-pub(super) fn follow_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
+pub(super) fn follow_rows(record: &LedRecord, switches: &[BySource], rows: &mut Vec<PropRow>) {
     if i32::from(record.source) == LED_SOURCE_NONE {
         return;
     }
@@ -421,99 +429,67 @@ pub(super) fn follow_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<Pro
         (1, 100),
     ));
     let span = (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT));
-    if let Some(label) = speed_flag_label(effect) {
-        let on = record.flag(FLAG_SPEED_BY_SOURCE);
+    for switch in switches {
+        let on = record.flag(switch.flag);
         rows.push(switch_row(
-            &format!("flag{FLAG_SPEED_BY_SOURCE}"),
-            label,
+            &format!("flag{}", switch.flag),
+            switch_label(switch.driven),
             on,
         ));
-        if on && effect != Effect::ColourSwitch {
+        if !on {
+            continue;
+        }
+        let (prefix, curve) = match switch.curve {
+            SourceCurve::First => ("speed", record.speed),
+            SourceCurve::Second => ("brightness", record.brightness),
+        };
+        for (end, text, value, output) in [
+            ("from", tr("From the value"), curve.from, curve.at_from),
+            ("to", tr("To the value"), curve.to, curve.at_to),
+        ] {
             rows.push(number_row(
-                "speed-from",
-                &tr("From the value"),
-                f64::from(record.speed.from),
+                &format!("{prefix}-{end}"),
+                &text,
+                f64::from(value),
                 1,
                 0,
                 span,
             ));
+            let (scale, decimals) = if switch.driven.in_percent() {
+                (1, 0)
+            } else {
+                (10, 1)
+            };
             rows.push(number_row(
-                "speed-at-from",
-                &tr("Speed there in %"),
-                f64::from(record.speed.at_from),
-                1,
-                0,
-                (0.0, 100.0),
-            ));
-            rows.push(number_row(
-                "speed-to",
-                &tr("To the value"),
-                f64::from(record.speed.to),
-                1,
-                0,
-                span,
-            ));
-            rows.push(number_row(
-                "speed-at-to",
-                &tr("Speed there in %"),
-                f64::from(record.speed.at_to),
-                1,
-                0,
+                &format!("{prefix}-at-{end}"),
+                output_label(switch.driven),
+                switch.driven.percent(output),
+                scale,
+                decimals,
                 (0.0, 100.0),
             ));
         }
     }
-    let brightness_on = if effect == Effect::ColourSwitch {
-        record.flag(FLAG_SPEED_BY_SOURCE)
-    } else if has_brightness_flag(effect) {
-        let on = record.flag(FLAG_BRIGHTNESS_BY_SOURCE);
+}
+
+/// A switch for each follow bit that is set although the effect has no switch for it.
+fn leftover_rows(record: &LedRecord, switches: &[BySource], rows: &mut Vec<PropRow>) {
+    if i32::from(record.source) == LED_SOURCE_NONE {
+        return;
+    }
+    for flag in leftover_flags(record, switches) {
         rows.push(switch_row(
-            &format!("flag{FLAG_BRIGHTNESS_BY_SOURCE}"),
-            &tr("Control the brightness by the data source"),
-            on,
-        ));
-        on
-    } else {
-        false
-    };
-    if brightness_on {
-        rows.push(number_row(
-            "brightness-from",
-            &tr("From the value"),
-            f64::from(record.brightness.from),
-            1,
-            0,
-            span,
-        ));
-        rows.push(number_row(
-            "brightness-at-from",
-            &tr("Brightness there in %"),
-            brightness_tenths(record.brightness.at_from),
-            10,
-            1,
-            (0.0, 100.0),
-        ));
-        rows.push(number_row(
-            "brightness-to",
-            &tr("To the value"),
-            f64::from(record.brightness.to),
-            1,
-            0,
-            span,
-        ));
-        rows.push(number_row(
-            "brightness-at-to",
-            &tr("Brightness there in %"),
-            brightness_tenths(record.brightness.at_to),
-            10,
-            1,
-            (0.0, 100.0),
+            &format!("flag{flag}"),
+            // i18n: a switch that shows only while it is on; the effect normally has no such setting
+            &tr("Extra control by the data source, unusual for this effect"),
+            true,
         ));
     }
 }
 
 pub(super) fn effect_edits(
     record: &LedRecord,
+    switches: &[BySource],
     key: &str,
     text: &str,
 ) -> Option<Vec<(LedField, i32)>> {
@@ -561,12 +537,21 @@ pub(super) fn effect_edits(
         _ => LedField::Parameter(key.strip_prefix('p')?.parse().ok()?),
     };
     let (low, high) = field.range();
-    let value = match field {
-        LedField::BrightnessAtFrom | LedField::BrightnessAtTo => {
-            brightness_raw(f64::from(number()?) / 10.0)
-        }
-        LedField::SpeedAtFrom | LedField::SpeedAtTo => number()?.clamp(low, 100),
-        _ => number()?.clamp(low, high),
+    let output = match field {
+        LedField::SpeedAtFrom | LedField::SpeedAtTo => Some(SourceCurve::First),
+        LedField::BrightnessAtFrom | LedField::BrightnessAtTo => Some(SourceCurve::Second),
+        _ => None,
+    };
+    let value = if let Some(curve) = output {
+        let switch = switches.iter().find(|switch| switch.curve == curve)?;
+        let scale = if switch.driven.in_percent() {
+            1.0
+        } else {
+            10.0
+        };
+        switch.driven.stored(f64::from(number()?) / scale)
+    } else {
+        number()?.clamp(low, high)
     };
     Some(vec![(field, value)])
 }
@@ -911,11 +896,14 @@ impl Controller {
         if !waiting {
             effect_rows(&record, effect, random, &mut main);
         }
-        if effect != Effect::ColourSwitch
-            && i32::from(record.source) != LED_SOURCE_NONE
-            && record.flag(FLAG_SPEED_BY_SOURCE)
-        {
-            main.retain(|row| row.label != label(SPEED));
+        if i32::from(record.source) != LED_SOURCE_NONE {
+            for replaced in by_source(effect)
+                .iter()
+                .filter(|switch| record.flag(switch.flag))
+                .filter_map(|switch| replaced_slider(switch.driven))
+            {
+                main.retain(|row| row.label != label(replaced));
+            }
         }
         if effect.follows_screen() {
             self.screen_rows(controller, &mut side);
@@ -1165,7 +1153,9 @@ impl Controller {
             number: source,
             ..text_row("source", &tr("Data source"), &name)
         });
-        follow_rows(record, effect, rows);
+        let switches = by_source(effect);
+        follow_rows(record, &switches, rows);
+        leftover_rows(record, &switches, rows);
     }
 
     pub(super) fn select_led(&mut self, controller: i32) {
@@ -1209,6 +1199,7 @@ impl Controller {
         if self.rgbpx.selected == Some(controller) {
             self.rgbpx.selected = None;
         }
+        self.rgbpx.span_before_effect = None;
         self.write_record(controller, &LedRecord::removed(strip_of(controller) as u8));
         self.refresh_rgbpx();
     }
@@ -1331,6 +1322,10 @@ impl Controller {
                     return;
                 }
                 if record.known_effect() != Some(effect) {
+                    if i32::from(record.source) != LED_SOURCE_NONE {
+                        let span = self.source_span(i32::from(record.source));
+                        self.rgbpx.span_before_effect = Some((controller, span));
+                    }
                     let fresh = effect.defaults(record.strip, record.first_led, record.led_count);
                     self.write_record(controller, &fresh);
                 }
@@ -1432,27 +1427,17 @@ impl Controller {
                 if raw == i32::from(record.source) {
                     return;
                 }
-                let (from, to) = if raw == LED_SOURCE_NONE {
-                    record.flags &= !((FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE) as u16);
-                    (0, 1000)
-                } else {
-                    self.source_span(raw)
-                };
-                record.source = raw as u16;
-                let keeps_ranges = matches!(
-                    record.known_effect(),
-                    Some(Effect::ColourSwitch | Effect::BarGraph)
-                );
-                if !keeps_ranges {
-                    record.speed.from = from;
-                    record.speed.to = to;
-                    record.brightness.from = from;
-                    record.brightness.to = to;
-                }
+                let before = self
+                    .rgbpx
+                    .span_before_effect
+                    .take_if(|(led, _)| *led == controller)
+                    .map(|(_, span)| span);
+                choose_source(&mut record, raw, before, |source| self.source_span(source));
                 self.write_record(controller, &record);
             }
             _ => {
-                if let Some(changes) = effect_edits(&record, key, text) {
+                let switches = record.known_effect().map_or_else(Vec::new, by_source);
+                if let Some(changes) = effect_edits(&record, &switches, key, text) {
                     let changes: Vec<_> = changes
                         .into_iter()
                         .map(|(field, value)| (led(field), value))

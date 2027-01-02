@@ -176,8 +176,8 @@ component SourceCurve inherits Rectangle {
     callback set(key: string, value: string);
     property <float> from: root.ends[0].number;
     property <float> to: root.ends[2].number;
-    property <float> low: 100 - root.ends[1].number / Math.max(1, root.ends[1].scale);
-    property <float> high: 100 - root.ends[3].number / Math.max(1, root.ends[3].scale);
+    property <float> low: Math.max(0, 100 - root.ends[1].number / Math.max(1, root.ends[1].scale));
+    property <float> high: Math.max(0, 100 - root.ends[3].number / Math.max(1, root.ends[3].scale));
     property <bool> unfolded;
     property <float> now: root.from == root.to ? -1 : 5 + 90 * (root.reading - root.from) / (root.to - root.from);
     height: root.unfolded ? 200px : 170px;
