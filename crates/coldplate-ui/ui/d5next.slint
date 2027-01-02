@@ -39,11 +39,6 @@ export component PumpBackups inherits VerticalLayout {
     }
 }
 
-component FirmwareNotice inherits Notice {
-    warning: true;
-    text: @tr("Coldplate does not know firmware {}. Check the pump after every change.", App.d5-setup.firmware);
-}
-
 component AlarmState inherits VerticalLayout {
     property <D5Readings> data: App.d5-readings;
     in property <bool> quiet: true;
@@ -240,7 +235,6 @@ export component PumpSensors inherits VerticalLayout {
         read-again => { App.read-d5(); }
     }
     if root.known && !root.setup.has-alarms: Notice { warning: true; text: @tr("The pump did not report its alarm state."); }
-    if root.known && root.setup.firmware-note != "": FirmwareNotice { }
     if DeviceNames.reported: NamesStatus { }
     if root.known && root.setup.review: SensorReview { serial: root.serial; }
     if root.known && App.d5-names.review: NamesReview { serial: root.serial; room: root.room; }
@@ -597,7 +591,6 @@ export component PumpSettingsPage inherits VerticalLayout {
         read-again => { App.read-d5(); }
     }
     if root.named && DeviceNames.reported: NamesStatus { }
-    if root.known && root.setup.firmware-note != "": FirmwareNotice { }
     if root.known && root.named && App.d5-names.review: NamesReview { serial: root.serial; room: root.room; }
     if (root.alarms || root.display) && root.known && root.setup.review: PageReview { serial: root.serial; }
     if root.pump || root.fan: PumpOutput {

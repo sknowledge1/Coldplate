@@ -28,10 +28,6 @@ impl Known {
         self.tested.contains(&firmware) || self.reported.contains(&firmware)
     }
 
-    pub fn tested_text(&self) -> String {
-        listed(self.tested)
-    }
-
     pub fn note(&self, firmware: u16) -> Option<String> {
         if self.knows(firmware) {
             return None;

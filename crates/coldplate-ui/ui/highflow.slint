@@ -289,10 +289,6 @@ export component HighFlowSetup inherits ReviewWorkflow {
         App.other-view == DeviceView.sensors ? @tr("Changes applied. Check the live readings and fan outputs.") :
         @tr("Changes applied.");
 
-    if root.setup.firmware-note != "": DeviceStatus {
-        text: root.setup.firmware-note;
-        problem: true;
-    }
     if root.status != "" || root.restorable || root.rereadable: DeviceStatus {
         text: root.status;
         problem: root.failed;

@@ -79,6 +79,17 @@ fn other_source(channel: Channel, device: Source, backup: Source) -> String {
     }
 }
 
+const STRUCTURE: std::ops::Range<usize> = 1..3;
+
+fn same_structure(current: &[u8], saved: &[u8]) -> Result<(), String> {
+    if current.get(STRUCTURE) != saved.get(STRUCTURE) {
+        return Err(tr(
+            "This backup has another settings structure than the D5 NEXT.",
+        ));
+    }
+    Ok(())
+}
+
 impl Target {
     fn check(&self) -> Result<(), String> {
         if self.serial.is_empty() || self.firmware < FIRST_RUNNING {
@@ -134,12 +145,6 @@ impl Target {
                 "This backup belongs to another D5 NEXT. Select that pump and try again.",
             ));
         }
-        if self.firmware != file.device.firmware {
-            return Err(trf(
-                "The backup is for firmware {0}. This D5 NEXT reports firmware {1}.",
-                &[&file.device.firmware, &self.firmware],
-            ));
-        }
         let settings = Settings::from_report(&hex::decode(&file.settings).ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
         let names = file
@@ -149,7 +154,7 @@ impl Target {
             })
             .transpose()?;
         Ok(Backup {
-            device: file.device,
+            device: self.clone(),
             settings,
             names,
         })
@@ -162,6 +167,7 @@ impl Backup {
             return Err(tr("Read the D5 NEXT settings again."));
         }
         let current = state.running()?;
+        same_structure(current.as_report(), self.settings.as_report())?;
         let (settings, count) = match page {
             Page::Sensors => {
                 let mut changes = sensor_changes(&current, &self.settings);
@@ -232,6 +238,15 @@ impl Backup {
             }
         };
         Ok(Some(Preview { settings, count }))
+    }
+
+    pub fn names(&self, current: &Names) -> Result<&Names, String> {
+        let saved = self
+            .names
+            .as_ref()
+            .ok_or_else(|| tr("This backup has no names. The names on the D5 NEXT stay."))?;
+        same_structure(current.as_report(), saved.as_report())?;
+        Ok(saved)
     }
 
     pub fn unsupported_pulses(&self, current: &Settings) -> Option<u16> {
@@ -389,6 +404,53 @@ mod tests {
                 None => assert_eq!(count, 0),
             }
         }
+    }
+
+    #[test]
+    fn a_backup_from_another_firmware_is_restored_only_in_the_same_structure() {
+        let old = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let now = Target {
+            firmware: 4321,
+            ..old.clone()
+        };
+        let sealed = |structure: u8, offset: i16| {
+            let mut bytes = [0; SETTINGS_REPORT_LEN];
+            bytes[0] = SETTINGS_REPORT_ID;
+            bytes[2] = structure;
+            seal_report(&mut bytes);
+            let settings = Settings::from_report(&bytes).unwrap();
+            settings.with_offset(offset).unwrap()
+        };
+        let named = |structure: u8| {
+            let mut report = [0; NAMES_REPORT_LEN];
+            report[0] = NAMES_REPORT_ID;
+            report[2] = structure;
+            seal_report(&mut report);
+            Names::from_report(&report).unwrap()
+        };
+        let status = Status {
+            firmware: now.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let state = Snapshot::new(&status, &sealed(3, 0));
+        let saved = |structure| {
+            let bytes = old.backup_with(&sealed(structure, 50), Some(&named(structure)));
+            now.open(&bytes.unwrap()).unwrap()
+        };
+        let file = saved(3);
+        assert_eq!(file.device, now);
+        let change = file.preview(&state, Page::Sensors).unwrap().unwrap();
+        assert_eq!((change.settings, change.count), (sealed(3, 50), 1));
+        assert!(file.names(&named(3)).is_ok());
+        let other = saved(4);
+        assert!(other.preview(&state, Page::Sensors).is_err());
+        assert!(other.names(&named(3)).is_err());
     }
 
     #[test]

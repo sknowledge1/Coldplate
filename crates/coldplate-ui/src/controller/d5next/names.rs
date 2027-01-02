@@ -442,10 +442,6 @@ impl Controller {
     }
 
     pub(super) fn d5_names_in(&self, app: &App, file: &Backup) -> Result<Vec<Change>, String> {
-        let saved = file
-            .names
-            .as_ref()
-            .ok_or_else(|| tr("This backup has no names. The names on the D5 NEXT stay."))?;
         if !app.get_can_name_d5() {
             return Err(tr(
                 "Update the Coldplate service to read and change D5 NEXT names.",
@@ -456,7 +452,7 @@ impl Controller {
             .names
             .current()
             .ok_or_else(|| tr("Read the D5 NEXT names again."))?;
-        let changes = changes(&current, saved);
+        let changes = changes(&current, file.names(&current)?);
         if !changes.is_empty()
             && let Some(state) = &self.d5.snapshot
             && let Some(settings) = state.current()

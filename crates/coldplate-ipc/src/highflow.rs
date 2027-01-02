@@ -485,15 +485,21 @@ mod tests {
             },
             backup::Target {
                 serial: "00000-00010".into(),
-                ..target.clone()
-            },
-            backup::Target {
-                firmware: 1018,
-                ..target.clone()
+                ..target
             },
         ] {
             assert!(other.open(&data).is_err());
         }
+        let unknown = backup::Target {
+            firmware: 4321,
+            ..target.clone()
+        };
+        let moved = unknown.open(&data).unwrap();
+        assert_eq!(moved.device, unknown);
+        assert_eq!(
+            moved.settings(&before, Section::Calibration),
+            file.settings(&before, Section::Calibration)
+        );
         for key in ["settings", "names"] {
             let mut bad: serde_json::Value = serde_json::from_slice(&data).unwrap();
             let mut bytes = crate::hex::decode(bad[key].as_str().unwrap()).unwrap();

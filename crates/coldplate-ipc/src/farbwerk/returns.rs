@@ -266,6 +266,6 @@ mod tests {
             firmware: 1026,
             ..target()
         };
-        assert!(newer.open(&json).is_err());
+        assert_eq!(newer.open(&json).unwrap().device, newer);
     }
 }

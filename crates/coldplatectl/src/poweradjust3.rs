@@ -1,23 +1,15 @@
 use coldplate_device::poweradjust3::Poweradjust3;
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::versions;
 
+use crate::CommandResult;
 use crate::readings::{print_table, temperature};
-use crate::{CommandResult, firmware_note};
 
 pub fn status(serial: Option<&str>) -> CommandResult {
     let found = Poweradjust3::selected(serial)?;
     let device = Poweradjust3::open_selected(&found, coldplate_ipc::udev::how_to_install)?;
     let status = device.read_status()?;
     let rows = [
-        (
-            tr("Firmware version"),
-            format!(
-                "{}{}",
-                status.firmware,
-                firmware_note(&versions::POWERADJUST_3, status.firmware)
-            ),
-        ),
+        (tr("Firmware version"), status.firmware.to_string()),
         (
             tr("Fan controller temperature"),
             temperature(status.controller_centidegrees),

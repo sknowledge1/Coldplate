@@ -744,16 +744,22 @@ mod tests {
                 ..target.clone()
             },
             Target {
-                firmware: 1022,
-                ..target.clone()
-            },
-            Target {
                 demo: true,
-                ..target
+                ..target.clone()
             },
         ] {
             assert!(other.open(&json).is_err());
         }
+        let unknown = Target {
+            firmware: 4321,
+            ..target
+        };
+        let moved = unknown.open(&json).unwrap();
+        assert_eq!(moved.device, unknown);
+        assert_eq!(
+            moved.settings(&current, Page::Rgbpx),
+            file.settings(&current, Page::Rgbpx)
+        );
     }
 
     #[test]

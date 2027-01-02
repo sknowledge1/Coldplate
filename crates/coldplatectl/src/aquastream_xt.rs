@@ -1,9 +1,8 @@
 use coldplate_device::aquastream_xt::AquastreamXt;
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::versions;
 
+use crate::CommandResult;
 use crate::readings::{print_table, temperature};
-use crate::{CommandResult, firmware_note};
 
 pub fn status(serial: Option<&str>) -> CommandResult {
     let found = AquastreamXt::selected(serial)?;
@@ -14,14 +13,7 @@ pub fn status(serial: Option<&str>) -> CommandResult {
     };
     let voltage = |mv: u32| format!("{:.2} V", f64::from((mv + 5) / 10) / 100.0);
     let rows = [
-        (
-            tr("Firmware version"),
-            format!(
-                "{}{}",
-                status.firmware,
-                firmware_note(&versions::AQUASTREAM_XT, status.firmware)
-            ),
-        ),
+        (tr("Firmware version"), status.firmware.to_string()),
         (
             tr("Coolant temperature"),
             temperature(status.coolant_centidegrees),
