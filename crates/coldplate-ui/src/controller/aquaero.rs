@@ -326,6 +326,17 @@ impl Controller {
                 })
             });
         if current != self.aquaero.selected {
+            // Another profile opens a new page, and the bar of the old one goes with it.
+            let same = (current.iter().zip(&self.aquaero.selected))
+                .find(|(new, old)| new.serial == old.serial)
+                .map(|(unit, _)| unit.serial.clone());
+            let problem = std::mem::take(&mut self.aquaero.problem);
+            if let Some(serial) = same
+                && self.aquaero.lost
+                && !problem.is_empty()
+            {
+                self.aquaero_problem(&serial, &problem);
+            }
             self.leave_aquaero();
             let back = self
                 .aquaero

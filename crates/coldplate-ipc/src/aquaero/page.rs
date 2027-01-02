@@ -185,8 +185,15 @@ impl Page {
         Some(request)
     }
 
+    /// Whether an answer comes from another profile, which a waiting change was not made for. Both
+    /// can hold the same settings.
+    fn switched(&self, device: &Snapshot) -> bool {
+        self.holds_back() && device.profile != self.device.profile
+    }
+
     /// Takes a new reading. A waiting change stays unless another program changed the same setting.
     pub fn renewed(&mut self, query: u32, device: Snapshot) -> Result<(), String> {
+        let switched = self.switched(&device);
         let before = std::mem::replace(&mut self.base, device.settings());
         self.reading = None;
         self.read = query;
@@ -197,6 +204,12 @@ impl Page {
         let waiting: Vec<_> = self.outbox.waiting().collect();
         if waiting.is_empty() {
             return Ok(());
+        }
+        if switched {
+            self.outbox.take_back();
+            return Err(tr(
+                "The aquaero loaded another profile. Your last change was not sent.",
+            ));
         }
         let after = match (&before, &self.base, self.device.model()) {
             (Some(before), Some(base), Some(model))
@@ -223,6 +236,8 @@ impl Page {
                 Err(tr(
                     "The aquaero did not confirm the change. Check the fan and read the settings again.",
                 ))
+            } else if self.switched(&device) {
+                Err(tr("The aquaero loaded another profile."))
             } else {
                 Ok(device)
             }
@@ -440,6 +455,37 @@ mod tests {
         assert!(page.renewed(2, answer(&theirs, None, 6000)).is_err());
         assert_eq!(page.settings(), Some(&theirs));
         assert!(!page.busy());
+    }
+
+    #[test]
+    fn a_waiting_change_does_not_follow_to_another_profile_with_the_same_settings() {
+        let now = Instant::now();
+        let change = |name| [(setting(name), 5100)];
+        let on = |profile, settings: &Settings| {
+            let mut device = answer(settings, None, 6000);
+            device.profile = Some(profile);
+            device
+        };
+        let first = first();
+        for (profile, waits) in [(1, true), (2, false)] {
+            let mut page = Page::new(unit(6000), 1, on(1, &first));
+            page.reading = Some(2);
+            page.change(&change("preset1.power"), now).unwrap();
+            assert_eq!(page.renewed(2, on(profile, &first)).is_ok(), waits);
+            assert_eq!(page.send(3).is_some(), waits);
+
+            let mut page = Page::new(unit(6000), 1, on(1, &first));
+            page.change(&change("preset1.power"), now).unwrap();
+            page.send(2).unwrap();
+            page.change(&change("preset2.power"), now).unwrap();
+            let model = page.device.model().unwrap();
+            let done = first.with_changes(model, &change("preset1.power")).unwrap();
+            match page.answered(2, Ok(on(profile, &done))) {
+                Answer::Applied => assert!(waits),
+                Answer::Refused { unsent, .. } => assert!(unsent && !waits),
+            }
+            assert_eq!(page.send(3).is_some(), waits);
+        }
     }
 
     #[test]
