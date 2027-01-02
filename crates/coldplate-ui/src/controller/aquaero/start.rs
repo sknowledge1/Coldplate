@@ -1,5 +1,6 @@
 use coldplate_ipc::aquaero::{Curve, Names, Snapshot, StartChange, StartEdit, idle, parse_start};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::aquaero::NO_SOURCE;
 use slint::{ComponentHandle, SharedString};
 
 use super::{Controller, Edit, aquabus, celsius, degrees, shown_hundredths, uses_fahrenheit};
@@ -73,7 +74,7 @@ fn fallback(snapshot: &Snapshot, curve: &Curve, start: i16) -> Option<String> {
 }
 
 pub(super) fn move_note(snapshot: &Snapshot, curve: &Curve) -> Option<String> {
-    let start = curve.start?;
+    let start = curve.start.filter(|_| curve.source != NO_SOURCE)?;
     let below = snapshot
         .source_reading(curve.source)
         .is_none_or(|v| v <= start);

@@ -1,5 +1,5 @@
 use super::{
-    Controller, Controls, NO_SENSOR, NO_SOURCE, SOFTWARE_REPORT_ID, SOFTWARE_REPORT_LEN,
+    Controller, Controls, Model, NO_SENSOR, NO_SOURCE, SOFTWARE_REPORT_ID, SOFTWARE_REPORT_LEN,
     SOFTWARE_SENSOR_COUNT, SettingsError, VIRTUAL_SENSOR_COUNT,
 };
 use crate::hid_descriptor::{self, ReportKind};
@@ -30,9 +30,17 @@ pub struct Software {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct VirtualSensor {
-    pub(super) sources: [u16; 2],
-    pub(super) extra: u16,
+    pub(super) sources: [u16; 3],
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LedController {
+    pub(super) source: u16,
+    pub(super) mode: u8,
+}
+
+const LED_BY_SENSOR: u8 = 0;
+const LED_LAST_MODE: u8 = 3;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SoftwareUsers {
@@ -48,6 +56,7 @@ pub enum TemperatureSource {
     Expansion(u16),
     Software(u16),
     Virtual(u16),
+    Amplifier(u16),
 }
 
 impl TemperatureSource {
@@ -57,17 +66,9 @@ impl TemperatureSource {
             0x08..=0x0F => Some(Self::Expansion(raw + 1)),
             0x10..=0x17 => Some(Self::Software(raw - 0x10 + 1)),
             0x18..=0x1B => Some(Self::Virtual(raw - 0x18 + 1)),
+            0x2C..=0x2F => Some(Self::Amplifier(raw - 0x2C + 1)),
             _ => None,
         }
-    }
-
-    pub fn confirmed(raw: u16) -> bool {
-        matches!(
-            Self::from_raw(raw),
-            Some(
-                Self::Input(_) | Self::Expansion(9..=12) | Self::Software(_) | Self::Virtual(1..=2)
-            )
-        )
     }
 
     pub fn refuse_virtual(raw: u16) -> Result<(), SettingsError> {
@@ -79,7 +80,13 @@ impl TemperatureSource {
 }
 
 impl Controls {
-    pub fn software_users(&self) -> [SoftwareUsers; SOFTWARE_SENSOR_COUNT] {
+    pub fn software_users(&self, model: Model) -> [SoftwareUsers; SOFTWARE_SENSOR_COUNT] {
+        let six = model == Model::Aquaero6;
+        let known = |raw: u16| {
+            TemperatureSource::from_raw(raw)
+                .filter(|source| six || !matches!(source, TemperatureSource::Amplifier(_)))
+        };
+        let followed = if six { 3 } else { 2 };
         let slots: Vec<Controller> = self
             .outputs
             .iter()
@@ -108,17 +115,22 @@ impl Controls {
                     }),
             )
             .collect();
-        let unknown = |raw| raw != NO_SOURCE && TemperatureSource::from_raw(raw).is_none();
-        let unclear = self
-            .virtual_sensors
-            .iter()
-            .any(|setup| setup.extra != NO_SOURCE || setup.sources.into_iter().any(unknown))
-            || readers.iter().any(|c| c.source().is_some_and(unknown))
-            || slots.iter().any(|c| matches!(c, Controller::Unknown(_)));
+        let unknown = |raw| raw != NO_SOURCE && known(raw).is_none();
+        let on_led = |c: &Controller| matches!(*c, Controller::Unknown(id) if model.led_colour(id).is_some());
+        let unclear = self.virtual_sensors.iter().any(|setup| {
+            let (read, rest) = setup.sources.split_at(followed);
+            read.iter().any(|&raw| unknown(raw)) || rest.iter().any(|&raw| raw != NO_SOURCE)
+        }) || readers.iter().any(|c| c.source().is_some_and(unknown))
+            || slots
+                .iter()
+                .any(|c| matches!(*c, Controller::Unknown(id) if !model.knows_controller(id)))
+            || (slots.iter().any(on_led)
+                && (self.led.mode > LED_LAST_MODE
+                    || (self.led.mode == LED_BY_SENSOR && unknown(self.led.source))));
         std::array::from_fn(|sensor| {
             let mut sources = vec![TemperatureSource::Software(sensor as u16 + 1)];
             let uses_source = |raw, sources: &[TemperatureSource]| {
-                TemperatureSource::from_raw(raw).is_some_and(|s| sources.contains(&s))
+                known(raw).is_some_and(|s| sources.contains(&s))
             };
             let mut virtual_sensors = Vec::new();
             for _ in 0..VIRTUAL_SENSOR_COUNT {
@@ -126,7 +138,9 @@ impl Controls {
                 for (n, setup) in self.virtual_sensors.iter().enumerate() {
                     let source = TemperatureSource::Virtual(n as u16 + 1);
                     if !sources.contains(&source)
-                        && setup.sources.iter().any(|&s| uses_source(s, &sources))
+                        && setup.sources[..followed]
+                            .iter()
+                            .any(|&s| uses_source(s, &sources))
                     {
                         sources.push(source);
                         virtual_sensors.push(n + 1);
@@ -137,10 +151,19 @@ impl Controls {
                 }
             }
             virtual_sensors.sort_unstable();
-            let reads = |c: &Controller| c.source().is_some_and(|s| uses_source(s, &sources));
+            let led = self.led.mode == LED_BY_SENSOR && uses_source(self.led.source, &sources);
+            let reads = |c: &Controller| {
+                c.source().is_some_and(|s| uses_source(s, &sources)) || (led && on_led(c))
+            };
+            let mut controllers: Vec<_> = readers.iter().copied().filter(reads).collect();
+            for controller in slots.iter().filter(|c| led && on_led(c)) {
+                if !controllers.contains(controller) {
+                    controllers.push(*controller);
+                }
+            }
             SoftwareUsers {
                 virtual_sensors,
-                controllers: readers.iter().copied().filter(reads).collect(),
+                controllers,
                 slots: (1..)
                     .zip(&slots)
                     .filter(|&(_, controller)| reads(controller))
@@ -232,7 +255,7 @@ mod tests {
             .unwrap()
             .controls()
             .unwrap();
-        let users = controls.software_users();
+        let users = controls.software_users(Model::Aquaero6);
         let pid = |number| Controller::Pid {
             number,
             source: 0x10,
@@ -274,5 +297,59 @@ mod tests {
         for sensor in [2, 3, 4, 6, 7] {
             assert_eq!(users[sensor], SoftwareUsers::default());
         }
+    }
+
+    fn users(report: &[u8], model: Model) -> [SoftwareUsers; SOFTWARE_SENSOR_COUNT] {
+        Settings::from_report(report)
+            .unwrap()
+            .controls()
+            .unwrap()
+            .software_users(model)
+    }
+
+    #[test]
+    fn a_sensor_read_only_as_third_source_reaches_the_fans_behind_it() {
+        let mut report = issue_144_software_settings();
+        report[0x169..0x170].copy_from_slice(&hex("ff ff ff ff 00 12 00"));
+        put_word(&mut report, CURVE_START + CURVE_LEN, 0x1A);
+        let six = users(&report, Model::Aquaero6);
+        assert!(six.iter().all(|sensor| !sensor.unclear));
+        assert_eq!(six[2].virtual_sensors, [3]);
+        assert_eq!(six[2].slots, [5, 6, 7]);
+        let five = users(&report, Model::Aquaero5);
+        assert!(five.iter().all(|sensor| sensor.unclear));
+        assert_eq!(five[2].slots, []);
+        put_word(&mut report, 0x16D, 0x40);
+        assert!(users(&report, Model::Aquaero6)[2].unclear);
+    }
+
+    #[test]
+    fn a_fan_on_led_controller_1_follows_the_sensor_of_that_controller() {
+        let mut report = issue_144_software_settings();
+        put_word(&mut report, 0x21C, 0x7D);
+        put_word(&mut report, 0x72C, 0x13);
+        report[0x732] = 0;
+        let six = users(&report, Model::Aquaero6);
+        assert_eq!(six[3].controllers, [Controller::Unknown(0x7D)]);
+        assert_eq!(six[3].slots, [1]);
+        assert!(!six[3].unclear);
+        assert!(users(&report, Model::Aquaero5)[3].unclear);
+        report[0x732] = 2;
+        assert_eq!(users(&report, Model::Aquaero6)[3], SoftwareUsers::default());
+        report[0x732] = 4;
+        assert!(users(&report, Model::Aquaero6)[3].unclear);
+        put_word(&mut report, 0x21C, 0x7F);
+        report[0x732] = 0;
+        assert!(users(&report, Model::Aquaero6)[3].unclear);
+    }
+
+    #[test]
+    fn an_amplifier_temperature_is_a_known_source_of_an_aquaero_6() {
+        let mut report = issue_144_software_settings();
+        put_word(&mut report, CURVE_START, 0x2F);
+        assert!(!users(&report, Model::Aquaero6)[0].unclear);
+        assert!(users(&report, Model::Aquaero5)[0].unclear);
+        put_word(&mut report, CURVE_START, 0x30);
+        assert!(users(&report, Model::Aquaero6)[0].unclear);
     }
 }

@@ -1,7 +1,7 @@
 use coldplate_ipc::AQUAERO_FAN_MOVE_SINCE;
 use coldplate_ipc::aquaero::{Control, ControllerChange, Curve, Names, Snapshot, control_id};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquaero::movable;
+use coldplate_proto::aquaero::{NO_SOURCE, movable};
 use slint::SharedString;
 
 use super::{control_info, degrees, percent, row, slot_names, source_label, start};
@@ -64,7 +64,7 @@ pub(super) fn slot_choices(
         immovable()
     } else if found.is_empty() {
         tr(
-            "No other curve is ready for this fan. A curve needs a sensor with a reading. See Controllers.",
+            "No other curve is ready for this fan. The sensor of a curve needs a reading. See Controllers.",
         )
     } else {
         String::new()
@@ -166,13 +166,15 @@ pub(super) fn review(
     let mut details = Vec::new();
     let mut note = String::new();
     if let Control::Pid { source, .. } | Control::Curve { source, .. } = to {
-        let reading = snapshot
-            .source_reading(source)
-            .map_or_else(|| tr("No reading"), |v| degrees(source, v, fahrenheit));
-        details.push(trf(
-            "{0} at last read: {1}",
-            &[&source_label(source, names), &reading],
-        ));
+        if source != NO_SOURCE {
+            let reading = snapshot
+                .source_reading(source)
+                .map_or_else(|| tr("No reading"), |v| degrees(source, v, fahrenheit));
+            details.push(trf(
+                "{0} at last read: {1}",
+                &[&source_label(source, names), &reading],
+            ));
+        }
         note = snapshot
             .source_note(source, |v| degrees(source, v, fahrenheit))
             .unwrap_or_default();
