@@ -463,11 +463,10 @@ fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
                 || !aquaero && controller.aquaero_change_waits())
                 && within(20)
     };
-    // Both are asked, so each can say what it lost.
+    // One line shows at a time, so the next close names what the other device lost.
     let lost = move |controller: &mut Controller| {
         let [quadro, aquaero] = gave_up;
-        let quadro = !quadro && controller.quadro_change_lost();
-        !aquaero && controller.aquaero_change_lost() || quadro
+        !quadro && controller.quadro_change_lost() || !aquaero && controller.aquaero_change_lost()
     };
     if !waits(&controller.borrow()) {
         if lost(&mut controller.borrow_mut()) {
