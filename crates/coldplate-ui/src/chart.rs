@@ -18,7 +18,11 @@ fn thinned(values: &[Option<f32>], count: usize) -> Vec<Option<f32>> {
                 .fold((0.0, 0), |(sum, measured), value| {
                     (sum + value, measured + 1)
                 });
-            (measured > 0).then(|| sum / measured as f32)
+            if measured == 0 {
+                None
+            } else {
+                Some(sum / measured as f32)
+            }
         })
         .collect();
     thin.reverse();

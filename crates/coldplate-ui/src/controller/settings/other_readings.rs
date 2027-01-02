@@ -234,7 +234,7 @@ impl Controller {
         if window.get_page() != crate::Page::OtherDevice {
             self.leak = None;
             self.clear_quadro();
-            self.clear_aquaero();
+            self.leave_aquaero();
             self.clear_d5();
             self.clear_aquaero4();
             self.clear_xt();
@@ -354,7 +354,6 @@ impl Controller {
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         let mut aux = Vec::new();
-        let mut live = [false; coldplate_proto::aquaero::FAN_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let (Some(device), Some(status)) = (&selected, &aquaero4) {
             rows = self.aquaero4_readings(&device.prefix, status);
@@ -374,7 +373,7 @@ impl Controller {
                 self.show_quadro_sources(&device.prefix);
             }
             if device.aquaero && (device.aquaero_read_only || !device.aquaero_monitor) {
-                for number in 1..=live.len() {
+                for number in 1..=coldplate_proto::aquaero::FAN_COUNT {
                     fans.insert(number, self.silent_fan(device, number));
                 }
             }
@@ -414,9 +413,6 @@ impl Controller {
                         .or_insert_with(|| self.silent_fan(device, number));
                     match part {
                         "speed" => {
-                            if device.aquaero && (1..=live.len()).contains(&number) {
-                                live[number - 1] = reading.is_some();
-                            }
                             row.speed = value;
                             row.speed_scale = self.speed_display(&info.id, info.scale as i32);
                             row.speed_fraction = self
@@ -491,29 +487,6 @@ impl Controller {
                     });
                 }
             }
-        }
-        if selected.is_some_and(|device| device.aquaero) {
-            let feedback = live
-                .iter()
-                .enumerate()
-                .map(|(i, &present)| {
-                    let text = match fans.get(&(i + 1)).filter(|_| present) {
-                        Some(fan) => trf(
-                            "Now {0}, {1}, {2}, {3}, {4}",
-                            &[
-                                &fan.speed,
-                                &fan.output,
-                                &fan.voltage,
-                                &fan.current,
-                                &fan.power,
-                            ],
-                        ),
-                        None => tr("No recent fan readings."),
-                    };
-                    slint::SharedString::from(text)
-                })
-                .collect::<Vec<_>>();
-            app.set_aquaero_feedback(feedback.as_slice().into());
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());

@@ -1,8 +1,7 @@
 import { DeviceStatus } from "workflow-actions.slint";
-import { App, AquaeroCurve, OtherDevice } from "state.slint";
+import { App, DeviceView, OtherDevice } from "state.slint";
 import { Theme } from "theme.slint";
-import { AquaeroDraft } from "aquaero-parts.slint";
-import { Outputs } from "aquaero-fans.slint";
+import { AquaeroFans, AquaeroOutputs } from "aquaero-fans.slint";
 import { StoredControllers } from "aquaero-controllers.slint";
 
 export component AquaeroPages inherits VerticalLayout {
@@ -14,7 +13,6 @@ export component AquaeroPages inherits VerticalLayout {
     property <bool> settings: !root.live-only && App.aquaero-setup.ready;
     property <bool> old-service: !App.can-read-aquaero
         || (root.controllers && root.settings && App.aquaero-setup.curves.length == 0);
-    property <bool> idle: App.aquaero-setup.review-title == "";
     property <bool> unused-open;
     property <int> curve: -1;
     property <int> point;
@@ -27,18 +25,15 @@ export component AquaeroPages inherits VerticalLayout {
     }
     property <string> state: root.live-only ? ""
         : root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
-        : App.aquaero-setup.writing ? @tr("Changing the aquaero settings and checking the result…")
+        : App.aquaero-setup.ready ? ""
         : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
         : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
-        : !App.aquaero-setup.ready ? @tr("Coldplate has no current status report from this aquaero.")
-        : !root.idle ? ""
-        : App.aquaero-setup.change-result != "" ? App.aquaero-setup.change-result
-        : @tr("After a change on the aquaero itself, read the settings again.");
+        : @tr("Coldplate has no current status report from this aquaero.");
     spacing: Theme.panel-gap;
     if root.state != "": DeviceStatus {
         text: root.state;
         problem: App.aquaero-setup.problem != "";
-        can-read: root.device.hardware != "" && (self.problem || (root.settings && !App.aquaero-setup.writing && !App.aquaero-setup.reading));
+        can-read: root.device.hardware != "" && self.problem;
         read-again => { App.read-aquaero(); }
     }
     if root.live-only: DeviceStatus {
@@ -61,71 +56,12 @@ export component AquaeroPages inherits VerticalLayout {
         // i18n: {} lists software sensors by name
         text: @tr("Software sensors with a source: {}", App.aquaero-feed.fed);
     }
-    if root.settings && root.idle && !root.controllers && App.aquaero-setup.undo-output > 0: DeviceStatus {
-        text: @tr("Fan {} can return to its previous mode.", App.aquaero-setup.undo-output);
-        previous: true;
-        restore => { App.review-aquaero(App.aquaero-setup.undo-output); }
-    }
-    if root.settings && root.idle && !root.controllers && App.aquaero-setup.undo-assignment > 0: DeviceStatus {
-        text: @tr("Fan {} can return to its previous controller.", App.aquaero-setup.undo-assignment);
-        previous: true;
-        restore => { App.review-aquaero-assignment(0, 0, App.aquaero-setup.undo-shared-assignment); }
-    }
-    if root.settings && root.idle && root.controllers && App.aquaero-group == 1 && App.aquaero-setup.undo-target > 0: DeviceStatus {
-        text: @tr("PID {} can return to its previous target.", App.aquaero-setup.undo-target);
-        previous: true;
-        restore => { App.review-aquaero-controller(0, ""); }
-    }
-    if root.settings && root.idle && root.controllers && App.aquaero-group == 3 && App.aquaero-setup.undo-preset > 0: DeviceStatus {
-        text: @tr("Preset {} can return to its previous power.", App.aquaero-setup.undo-preset);
-        previous: true;
-        restore => { App.review-aquaero-controller(0, ""); }
-    }
-    if root.settings && root.idle && root.controllers && App.aquaero-group == 4 && App.can-feed-aquaero && App.aquaero-setup.undo-software > 0: DeviceStatus {
-        text: @tr("Software sensor {} can return to its previous timeout and fallback.", App.aquaero-setup.undo-software);
-        previous: !AquaeroDraft.changed && !AquaeroDraft.feed-review;
-        min-height: 23px;
-        restore => { App.review-aquaero-software(0, 0, 0); }
-    }
-    if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-source > 0: DeviceStatus {
-        // i18n: {} is a curve's number
-        text: @tr("Curve {} can return to its previous source.", App.aquaero-setup.undo-source);
-        previous: !AquaeroDraft.changed;
-        min-height: 23px;
-        restore => {
-            App.aquaero-group = 0;
-            App.review-aquaero-source(0, 0);
-        }
-    }
-    if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-start > 0: DeviceStatus {
-        // i18n: {} is a curve's number
-        text: @tr("Curve {} can return to its previous start temperature.", App.aquaero-setup.undo-start);
-        previous: !AquaeroDraft.changed;
-        min-height: 23px;
-        restore => {
-            App.aquaero-group = 0;
-            App.review-aquaero-start(0, "");
-        }
-    }
-    if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-curve > 0: DeviceStatus {
-        property <AquaeroCurve> curve: App.aquaero-setup.curves[App.aquaero-setup.undo-curve - 1];
-        property <bool> temperature: self.curve.temperature-points.undo-point > 0;
-        text: self.temperature
-            ? @tr("Curve {0}, point {1} can return to its previous temperature.", App.aquaero-setup.undo-curve, self.curve.temperature-points.undo-point)
-            : @tr("Curve {0}, point {1} can return to its previous output.", App.aquaero-setup.undo-curve, self.curve.output-points.undo-point);
-        previous: !AquaeroDraft.changed;
-        min-height: 23px;
-        restore => {
-            App.aquaero-group = 0;
-            App.review-aquaero-point(App.aquaero-setup.undo-curve, 0, self.temperature, "");
-        }
-    }
-    if !root.controllers: Outputs {
-        device: root.device;
+    if App.other-view == DeviceView.fans: AquaeroFans {
         settings: root.settings;
         page-top: root.page-top;
         page-height: root.page-height;
     }
+    if App.other-view == DeviceView.outputs: AquaeroOutputs { }
     if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
         height: body.preferred-height;
         background: Theme.panel;

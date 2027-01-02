@@ -797,6 +797,10 @@ fn lines(f: &Fixture, text: &str) -> usize {
     super::copies::logged(f).matches(text).count()
 }
 
+fn waits_for_quadro(f: &Fixture) -> bool {
+    f.session.profile_status().waiting_for_quadro
+}
+
 fn step(f: &mut Fixture, bench: &mut crate::quadro::tests::Bench, now: Instant) -> Vec<Event> {
     let (watch, folders) = (&mut bench.watch, &bench.folders);
     let changed = watch.profiles_loaded(&mut f.session, folders, now);
@@ -820,13 +824,24 @@ fn a_start_profile_reads_the_quadro_after_its_first_status_and_loads_once() {
         assert!(bench.idle(), "no reading has come yet");
     }
     assert_eq!(f.session.quadros_to_load().len(), 1);
+    assert!(waits_for_quadro(&f));
+    let told = f.session.profile_status().notice(1).unwrap();
+    assert!(told.contains("waiting for its QUADRO"), "{told}");
 
     bench.sends_readings();
     step(&mut f, &mut bench, now);
     assert!(!bench.idle());
     assert_eq!(bench.loading(), None, "it reads first");
     bench.read();
+    let before = f.session.profile_status();
     step(&mut f, &mut bench, now);
+    assert!(!waits_for_quadro(&f));
+    let news = f.session.profile_news(before);
+    assert!(
+        matches!(&news[..], [Event::GlobalProfiles { status, .. }] if status.notice(1).is_none()),
+        "{news:?}"
+    );
+    assert_eq!(f.session.profile_news(f.session.profile_status()), []);
     assert_eq!(
         bench.change(),
         [1, 3].map(crate::quadro::tests::Bench::bytes)
@@ -923,7 +938,7 @@ fn a_global_profile_loads_a_quadro_profile_once_the_quadro_sends_readings() {
     step(&mut f, &mut bench, later);
     assert_eq!(bench.loading(), Some(3), "the profile that is active now");
     assert!(f.session.quadros_to_load().is_empty());
-    assert!(f.session.profile_status().waiting_for_octo);
+    assert!(f.session.profile_status().waiting_for_octo && !waits_for_quadro(&f));
     bench.end();
     let again = Event::ReadAgain {
         serial: "00001-00002".into(),
@@ -957,15 +972,21 @@ fn a_quadro_profile_that_waits_is_dropped_by_another_choice_and_blocked_by_safe_
     }
     f.session.stand_by(true);
     assert_eq!(waiting(&f), 0);
+    assert!(waits_for_quadro(&f), "it loads after standby");
     f.session.stand_by(false);
     assert_eq!(f.session.quadro_profile("00001-00002"), Some(2));
     f.session.quadro_profile_chosen("00001-00002");
     assert_eq!(waiting(&f), 0, "chosen by hand");
+    assert!(!waits_for_quadro(&f));
     choose_away(&mut f, 1, true);
     assert_eq!(waiting(&f), 1);
     choose_away(&mut f, 2, false);
     assert_eq!(waiting(&f), 0);
+    choose_away(&mut f, 1, false);
+    assert!(waits_for_quadro(&f));
     f.session.config.service.monitor.quadro = false;
+    assert!(!waits_for_quadro(&f), "switched off");
+    choose_away(&mut f, 2, false);
     choose_away(&mut f, 1, false);
     assert_eq!(waiting(&f), 0);
 }

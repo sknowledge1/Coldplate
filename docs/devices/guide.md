@@ -18,25 +18,25 @@ See [the tests](../../TESTED.md).
 
 [Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
-- Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of each
-  fan. DC can stop a PWM fan or pump, and low power can stall a fan.
+- **Any output can drive a pump, and changes are written without a question**, also one that stops it. DC can
+  stop a PWM fan or pump. **Restore Previous** takes back unsent changes first.
+- If another program changed the same setting, yours is not sent.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.
 - Higher temperatures or a cooler source can delay cooling.
-- **One fan to another curve:** set it up under **Controllers**, then choose it under **Outputs**. An aquabus
-  fan returns to a preset or PID only by undo.
-- Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
-  changes only without a fan. What fans do without a value is unknown.
-- **Names** stay in Coldplate, not the aquaero.
-- Flow 2 reads zero while its input is off.
+- **One fan to another curve:** set it up under **Controllers**, then choose it under **Fans**. Fans 9
+  to 12 change only on the aquaero.
+- Coldplate's virtual sensors reach a curve through a software sensor. What fans do without a value
+  is unknown.
+- **Names** stay in Coldplate. Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
-  same live source.
+  same source, live if any.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
 passed **Start**, also at a software sensor's fallback. By the manual, so does a curve that begins
 at 0 %, each time it has cooled to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
-higher **Start** keeps them off longer. Set it below the fallback. Look at the fans after
+higher **Start** keeps them off longer. Set it below the fallback. Check the fans after
 the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow

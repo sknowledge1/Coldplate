@@ -238,7 +238,11 @@ impl LogFiles {
                 rows: rows[series].clone(),
                 statistics: {
                     let (min, max, sum, count) = statistics[series];
-                    (count > 0).then(|| [min, max, sum / count as f64])
+                    if count == 0 {
+                        None
+                    } else {
+                        Some([min, max, sum / count as f64])
+                    }
                 },
             })
             .collect();

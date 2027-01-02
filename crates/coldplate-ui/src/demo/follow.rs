@@ -4,7 +4,7 @@ use coldplate_engine::readings::{Source, SpeedInput};
 use coldplate_ipc::SeenDevice;
 use coldplate_ipc::i18n::tr;
 
-use super::{AQUAERO_5_SERIAL, AQUAERO_SERIAL, AquaeroSettings, State};
+use super::{AQUAERO_5_SERIAL, AQUAERO_SERIAL, State};
 
 pub(super) fn selected(followed: Option<&str>) -> &str {
     followed.unwrap_or(AQUAERO_SERIAL)
@@ -51,18 +51,4 @@ pub(super) fn mark(devices: &mut [SeenDevice], followed: Option<&str>) {
 pub(super) fn refused(followed: Option<&str>, serial: &str, read: bool) -> Option<String> {
     (!read && followed.is_some_and(|followed| followed != serial))
         .then(|| tr("Coldplate can only read these aquaero settings."))
-}
-
-pub(super) fn shown(
-    followed: Option<&str>,
-    serial: &str,
-    result: Result<AquaeroSettings, String>,
-) -> Result<AquaeroSettings, String> {
-    if followed.is_none_or(|followed| followed == serial) {
-        return result;
-    }
-    result.map(|mut snapshot| {
-        snapshot.writable = false;
-        snapshot
-    })
 }

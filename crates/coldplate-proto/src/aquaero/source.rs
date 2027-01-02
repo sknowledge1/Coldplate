@@ -1,7 +1,4 @@
-use super::{
-    CONTROLLER_NONE, CURVE_LEN, CURVE_START, Group, Model, Settings, SettingsError,
-    TemperatureSource,
-};
+use super::{CURVE_LEN, CURVE_START, Group, Model, Settings, SettingsError};
 
 impl Settings {
     pub fn with_curve_source(
@@ -20,8 +17,7 @@ impl Settings {
         if to == from {
             return Err(SettingsError::SourceUnchanged);
         }
-        let known = |raw| TemperatureSource::confirmed(raw) || (idle && raw == CONTROLLER_NONE);
-        if !known(from) || !known(to) {
+        if !model.may_follow(from) || !model.may_follow(to) {
             return Err(SettingsError::CurveSource);
         }
         if !idle {
@@ -37,7 +33,8 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        AQUABUS_FAN_COUNT, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRUCTURE_VERSION,
+        AQUABUS_FAN_COUNT, NO_SOURCE, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        STRUCTURE_VERSION,
     };
     use super::*;
 
@@ -86,7 +83,8 @@ mod tests {
                     aquabus: bus(fans),
                 };
                 let model = Model::Aquaero6;
-                for to in (0x00..=0x0B).chain(0x10..=0x19).filter(|&to| to != 0x15) {
+                let taken = (0x00..=0x0B).chain(0x10..=0x19).chain(0x2C..=0x2F);
+                for to in taken.chain([NO_SOURCE]).filter(|&to| to != 0x15) {
                     let after = start
                         .with_curve_source(model, group, curve, 0x15, to)
                         .unwrap();
@@ -96,14 +94,12 @@ mod tests {
                     let back = after.with_curve_source(model, group, curve, to, 0x15);
                     assert_eq!(back.as_ref(), Ok(&start));
                 }
-                for to in [0x0C, 0x0F, 0x1A, 0x1B, 0x2C, 0x100] {
+                for to in [0x0C, 0x0F, 0x1A, 0x1B, 0x2B, 0x30, 0x100] {
                     assert_eq!(
                         start.with_curve_source(model, group, curve, 0x15, to),
                         Err(SettingsError::CurveSource)
                     );
                 }
-                let removed = start.with_curve_source(model, group, curve, 0x15, CONTROLLER_NONE);
-                assert_eq!(removed.is_ok(), fans.is_empty());
                 assert_eq!(
                     start.with_curve_source(model, group, curve, 0x15, 0x15),
                     Err(SettingsError::SourceUnchanged)
@@ -126,14 +122,14 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_without_a_source_gets_one_only_while_no_fan_uses_it() {
-        let mut bytes = rig(0x6A4, CONTROLLER_NONE);
+    fn a_curve_without_a_source_gets_one_and_its_shape_counts_only_for_a_fan() {
+        let mut bytes = rig(0x6A4, NO_SOURCE);
         put(&mut bytes, 0x6A8, 9000);
         let start = Settings::from_report(&bytes).unwrap();
         let model = Model::Aquaero6;
         let none = Group::default();
         let after = start
-            .with_curve_source(model, none, 3, CONTROLLER_NONE, 0x12)
+            .with_curve_source(model, none, 3, NO_SOURCE, 0x12)
             .unwrap();
         put(&mut bytes, 0x6A4, 0x12);
         assert_eq!(after.as_report(), bytes.as_slice());
@@ -145,11 +141,13 @@ mod tests {
             Err(SettingsError::CurveTemperatures)
         );
         assert!(used.with_curve_source(model, none, 3, 0x12, 0x13).is_err());
-        put(&mut bytes, 0x6A4, CONTROLLER_NONE);
+        put(&mut bytes, 0x6A4, NO_SOURCE);
+        put(&mut bytes, 0x6A8, 2000);
         let used = Settings::from_report(&bytes).unwrap();
-        assert_eq!(
-            used.with_curve_source(model, fan, 3, CONTROLLER_NONE, 0x12),
-            Err(SettingsError::CurveSource)
-        );
+        let after = used
+            .with_curve_source(model, fan, 3, NO_SOURCE, 0x12)
+            .unwrap();
+        put(&mut bytes, 0x6A4, 0x12);
+        assert_eq!(after.as_report(), bytes.as_slice());
     }
 }

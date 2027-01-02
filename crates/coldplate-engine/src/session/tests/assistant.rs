@@ -374,9 +374,16 @@ fn a_remote_profile_loads_on_a_quadro_and_keeps_the_rules_of_the_octo() {
     assert!(waiting(&f).is_empty());
     let both = &mut f.session.config.play.profiles.profiles[2].actions;
     let octo = both.pop().unwrap();
-    let result = load(&mut f, 2);
-    assert_eq!(result["ok"], true, "{result}");
+    let choice = serde_json::json!({"do":"load-profile","seen":1,"profile":2});
+    let choice = serde_json::from_value(choice).unwrap();
+    let (events, reply) = f.session.apply_home_assistant(choice, None, f.start);
+    assert_eq!(reply, r#"{"ok":true}"#);
     assert_eq!(waiting(&f), ["00001-00002"]);
+    let told = events.iter().find_map(|event| match event {
+        Event::GlobalProfiles { active, status, .. } => status.notice(*active),
+        _ => None,
+    });
+    assert!(told.is_some_and(|told| told.contains("waiting for its QUADRO")));
     let result = load(&mut f, 3);
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(waiting(&f), ["00001-00003"], "the newer choice counts");
