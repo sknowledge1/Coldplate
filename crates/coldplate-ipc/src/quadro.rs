@@ -2,6 +2,7 @@ pub mod aquabus;
 mod backup;
 mod effects;
 mod lighting;
+pub mod records;
 mod undo;
 mod windows;
 

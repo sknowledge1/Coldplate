@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::{Feed, Monitor};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{Part, Target};
+use coldplate_ipc::quadro::{Part, Target, records};
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
     Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
@@ -181,6 +181,15 @@ impl Report {
                     serial, profile, ..
                 },
             ) => profiles::load(&folders.profiles_of(serial), *profile).map(Self::Settings),
+            (
+                Self::Settings(s),
+                Request::SetQuadroLed {
+                    controller,
+                    before,
+                    after,
+                    ..
+                },
+            ) => records::replaced(s, *controller, [before, after], previous).map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }
@@ -509,6 +518,12 @@ fn asked(request: &Request) -> Option<Asked<'_>> {
             ..
         }
         | Request::SwitchQuadroProfile {
+            serial,
+            query,
+            read,
+            ..
+        }
+        | Request::SetQuadroLed {
             serial,
             query,
             read,
@@ -1575,6 +1590,43 @@ mod tests {
             Event::QuadroSettings { previous: Some(undo), .. } if *undo == hex::encode(second.bytes())
         ));
         assert_eq!(run.watch.readers[SERIAL].loaded, [1]);
+    }
+
+    #[test]
+    fn an_led_record_changes_its_seventy_bytes_and_comes_back_whole() {
+        use coldplate_proto::octo::{Effect, LED_RECORD_LEN};
+        let folder = tempfile::tempdir().unwrap();
+        let folders = folders(folder.path());
+        let now = settings();
+        let led = coldplate_proto::quadro::LedController::from_number(3).unwrap();
+        let old = now.led(led);
+        let new = Effect::Rain.defaults(0, 0, 15);
+        let set = |before: &[u8], after: &[u8]| Request::SetQuadroLed {
+            serial: "00001-00002".to_owned(),
+            read: 7,
+            query: 8,
+            controller: 3,
+            before: hex::encode(before),
+            after: hex::encode(after),
+        };
+        let (old, new) = (old.to_bytes(), new.to_bytes());
+        let live = Report::Settings(now);
+        let after = live.edit(&set(&old, &new), None, &folders).unwrap();
+        let start = 0x18D + 2 * LED_RECORD_LEN;
+        let mut wanted = live.bytes()[..0x3BF].to_vec();
+        wanted[start..start + LED_RECORD_LEN].copy_from_slice(&new);
+        assert_eq!(after.bytes()[..0x3BF], wanted);
+        assert!(after.edit(&set(&old, &new), None, &folders).is_err());
+        let back = after.edit(&set(&new, &old), Some(&live), &folders);
+        assert_eq!(back.unwrap().bytes(), live.bytes());
+        assert!(matches!(
+            refusal(&set(&old, &new), String::new()),
+            Some(Event::QuadroSettings {
+                query: 8,
+                report: Err(_),
+                ..
+            })
+        ));
     }
 
     #[test]
