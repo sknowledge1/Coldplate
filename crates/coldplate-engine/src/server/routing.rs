@@ -57,7 +57,11 @@ impl Service {
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
             | Request::SetAquaeroStart { .. }
-            | Request::SetAquaeroSource { .. } => {
+            | Request::SetAquaeroSource { .. }
+            | Request::ApplyAquaeroSettings { .. }
+            | Request::SaveAquaeroProfile { .. }
+            | Request::LoadAquaeroProfile { .. }
+            | Request::SetAquaeroClock { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };
@@ -219,7 +223,9 @@ impl Service {
                 let folders = self.quadro_folders();
                 let result = self.quadros.settings(request, client, &folders);
                 if let (Request::SwitchQuadroProfile { serial, .. }, Ok(())) = (request, &result) {
+                    let before = self.session.profile_status();
                     self.session.quadro_profile_chosen(serial);
+                    self.hub.broadcast(&self.session.profile_news(before));
                 }
                 result
             } else {

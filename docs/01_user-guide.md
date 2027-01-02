@@ -257,7 +257,7 @@ puts them in a device report.
 |---|---|
 | OCTO | The Windows software cannot read Coldplate's backups. |
 | QUADRO | Profile switching, effects beyond the six recorded, applying XML backups |
-| aquaero 5 and 6 | General restore, aquabus setup, alarm edits, PID tuning, PID sources, moves to a two-point controller |
+| aquaero 5 and 6 | General restore, aquabus setup, alarm edits, PID tuning, PID sources |
 | aquaero 4 | Everything but readings and sensor names |
 | D5 NEXT | Temperature sources, flow calibration, software feeds, lighting beyond the pump's own LEDs |
 | high flow NEXT, farbwerk 360 | Device profiles, software feeds |
@@ -281,7 +281,7 @@ still match the last save.
 | Interrupted OCTO change | Check settings, pump power and names, and answer an open profile question first. **Retry Save** saves the current values and cancels a waiting profile. It does not repeat the change. |
 | QUADRO | A backup leaves names alone. **Restore Previous** undoes everything since the last save, not a direct write or other firmware. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | One page at a time. JSON needs matching device and firmware. Unknown settings and counters stay. Names have their own undo. farbwerk 360 lighting comes back one controller at a time. |
-| aquaero | Undo holds the last change of each kind. The service sends no save command, but changes may survive power loss. |
+| aquaero | **Restore Previous** undoes unsent changes, otherwise everything since the last save. Changes are saved after 4 s. Power loss is untested. |
 
 ## The command line
 
@@ -337,9 +337,9 @@ use a public proxy. **Open the Port** changes the firewall permanently: check
 host rules after switching both services off.
 
 - The page asks before the first change to a device other than the OCTO, because
-  these writes were never tried on real hardware. It also asks if a change to
-  their fan output could slow a pump connected there by mistake. It remembers
-  answers about fans until you reload it.
+  these writes were never tried on real hardware. Except on an aquaero, it also
+  asks if a change could slow a pump connected to their fan output. It remembers
+  these answers until you reload it.
 - **Undo** holds the last 20 changes until a reload or a restart of the service,
   on an aquaero also until it reconnects or its settings change elsewhere. A
   change without a way back ends the list.

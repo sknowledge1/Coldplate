@@ -1761,7 +1761,10 @@ pub(crate) mod tests {
         let first = stored(&ask(&mut watch, &list).unwrap());
         let odd = folders.profiles_of("00001-00003");
         profiles::fill(&odd, &settings()).unwrap();
-        let odd = profiles::list(&odd);
+        let mut odd = profiles::list(&odd);
+        for (odd, first) in odd.iter_mut().zip(&first) {
+            odd.saved_at = first.saved_at;
+        }
         assert_eq!(odd, first, "also from a device that names no profile");
         for (number, profile) in (1..).zip(&first) {
             let own = now.with_profile(number).unwrap();

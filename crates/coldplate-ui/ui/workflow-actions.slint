@@ -130,6 +130,8 @@ export component DeviceStatus inherits HorizontalLayout {
     in property <string> previous-value;
     in property <string> original-value;
     in property <bool> can-read;
+    // Off keeps the button in its place, so nothing slides under a click.
+    in property <bool> read-enabled: true;
     in property <int> session;
     callback restore();
     callback restore-original();
@@ -167,6 +169,7 @@ export component DeviceStatus inherits HorizontalLayout {
         alignment: center;
         Button {
             text: @tr("Read Again");
+            enabled: root.read-enabled;
             action-key: "\{root.session}";
             clicked => { root.read-again(); }
         }

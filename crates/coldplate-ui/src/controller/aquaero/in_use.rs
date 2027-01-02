@@ -5,7 +5,9 @@ use coldplate_ipc::i18n::tr;
 use coldplate_proto::aquaero::TemperatureSource;
 use slint::{ModelRc, SharedString};
 
-use super::{control_info, controls, degrees, percent, slot_names, source_label, uses_fahrenheit};
+use super::{
+    controller_name, controls, degrees, percent, slot_names, source_label, uses_fahrenheit,
+};
 use crate::controller::{Controller, sync};
 use crate::{App, AquaeroInUse};
 
@@ -58,7 +60,7 @@ pub(super) fn rows(snapshot: &Snapshot, fahrenheit: bool, names: &Names) -> Vec<
                 _ => String::new(),
             };
             AquaeroInUse {
-                name: control_info(control, fahrenheit, names).0.into(),
+                name: controller_name(snapshot, control, names).into(),
                 group: if group == UNKNOWN {
                     -1
                 } else {
@@ -93,8 +95,8 @@ impl Controller {
             self.play.ui.temperature == crate::controller::settings::TemperatureUnit::Fahrenheit;
         let readings = self
             .aquaero
-            .snapshot
-            .iter()
+            .shown()
+            .into_iter()
             .flat_map(used)
             .map(|(_, (control, _))| {
                 let Some(source) =

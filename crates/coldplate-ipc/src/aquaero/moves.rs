@@ -1,13 +1,13 @@
 use coldplate_proto::aquaero::{
     CONTROLLER_CURVE, CONTROLLER_NONE, CONTROLLER_PID, CONTROLLER_PRESET, CONTROLLER_TWO_POINT,
-    FAN_COUNT, Model, OUTPUT_COUNT, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
-    is_curve, is_preset, movable,
+    FAN_COUNT, Model, NO_SOURCE, OUTPUT_COUNT, SettingsError, TARGET_MAX, TARGET_MIN,
+    TemperatureSource, is_curve, is_preset, movable,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{Control, Mode, Snapshot, check_status};
 use crate::i18n::tr;
-use crate::{AQUAERO_CONTROLLER_SINCE, AQUAERO_FAN_MOVE_SINCE};
+use crate::{AQUAERO_CHANGES_SINCE, AQUAERO_CONTROLLER_SINCE, AQUAERO_FAN_MOVE_SINCE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -47,6 +47,24 @@ pub fn control_id(control: Control) -> u16 {
 }
 
 impl Snapshot {
+    /// What a fan that follows the controller `id` would be controlled by.
+    pub fn controller(&self, id: u16) -> Control {
+        if id == CONTROLLER_NONE {
+            return Control::None;
+        }
+        let two_point = id.checked_sub(CONTROLLER_TWO_POINT).and_then(|index| {
+            let sources = &self.controllers.as_ref()?.two_point;
+            let source = *sources.get(usize::from(index))?;
+            Some(Control::TwoPoint {
+                number: index + 1,
+                source,
+            })
+        });
+        two_point
+            .or_else(|| self.control_for(id))
+            .unwrap_or(Control::Unknown(id))
+    }
+
     pub fn control_for(&self, id: u16) -> Option<Control> {
         let bank = self.controllers.as_deref()?;
         if !movable(id) {
@@ -131,7 +149,7 @@ impl Snapshot {
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let slots = self.outputs.iter().map(|o| o.control).chain(bus);
         for (slot, control) in slots.enumerate() {
-            if matches!(control, Control::Unknown(_)) {
+            if matches!(control, Control::Unknown(id) if !self.knows_controller(id)) {
                 return Err(SettingsError::UnknownAssignment.to_string());
             }
             let id = control_id(control);
@@ -163,6 +181,12 @@ impl Snapshot {
     }
 
     pub fn move_since(&self, change: ControllerChange) -> u32 {
+        if let Some(Control::Pid { source, .. } | Control::Curve { source, .. }) =
+            self.control_for(change.to)
+            && source == NO_SOURCE
+        {
+            return AQUAERO_CHANGES_SINCE;
+        }
         let slots = [change.from, change.to].map(|id| self.followers(id).1);
         let on_virtual = matches!(self.control_for(change.to), Some(Control::Curve { source, .. })
             if TemperatureSource::refuse_virtual(source).is_err());
@@ -180,7 +204,7 @@ impl Snapshot {
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         match self.control_for(to) {
             Some(Control::Pid { source, target, .. }) => {
-                if !TemperatureSource::confirmed(source) {
+                if !self.may_follow(source) {
                     return Err(SettingsError::TargetSource.to_string());
                 }
                 TemperatureSource::refuse_virtual(source).map_err(|e| e.to_string())?;
@@ -199,7 +223,7 @@ impl Snapshot {
                         power: p.power,
                     }),
                 }
-                .check_fan_curve()
+                .check_fan_curve(check_status(self.status)?)
                 .map_err(|e| e.to_string())?;
                 Ok(Some(source))
             }
@@ -272,6 +296,23 @@ pub(super) mod tests {
         snapshot
     }
 
+    #[test]
+    fn every_controller_a_fan_can_follow_is_known() {
+        let snapshot = snapshot(&fan_report());
+        for id in CONTROLLER_PID..coldplate_proto::aquaero::CONTROLLER_END {
+            let control = snapshot.controller(id);
+            assert!(!matches!(control, Control::Unknown(_)), "{id:#x}");
+            assert_eq!(control_id(control), id);
+        }
+        let bank = snapshot.controllers.as_ref().unwrap();
+        let last = Control::TwoPoint {
+            number: 16,
+            source: bank.two_point[15],
+        };
+        assert_eq!(snapshot.controller(CONTROLLER_TWO_POINT + 15), last);
+        assert_eq!(snapshot.controller(CONTROLLER_NONE), Control::None);
+    }
+
     pub(in crate::aquaero) fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
@@ -282,6 +323,39 @@ pub(super) mod tests {
         }
         report[0x23a..0x23c].copy_from_slice(&10_000u16.to_be_bytes());
         report
+    }
+
+    #[test]
+    fn a_fan_moves_to_a_controller_without_a_source_and_only_a_newer_service_does_it() {
+        let mut report = fan_report();
+        report[0x244..0x246].copy_from_slice(&CONTROLLER_PRESET.to_be_bytes());
+        report[0x55c..0x55e].copy_from_slice(&6000u16.to_be_bytes());
+        for source in [NO_SOURCE, 0x0B] {
+            report[0x5ac..0x5ae].copy_from_slice(&source.to_be_bytes());
+            report[0x5ae..0x5b0].copy_from_slice(&3500u16.to_be_bytes());
+            let mut shown = snapshot(&report);
+            let original = shown.clone();
+            let change = ControllerChange {
+                output: 3,
+                from: CONTROLLER_PRESET,
+                to: CONTROLLER_PID + 1,
+            };
+            let newer = shown.move_since(change) == AQUAERO_CHANGES_SINCE;
+            assert_eq!(newer, source == NO_SOURCE);
+            let edit = ControllerEdit {
+                review: 1,
+                change,
+                fan_only: true,
+            };
+            let undo = shown.apply_controller(edit).unwrap();
+            shown
+                .apply_controller(ControllerEdit {
+                    change: undo,
+                    ..edit
+                })
+                .unwrap();
+            assert_eq!(shown, original);
+        }
     }
 
     #[test]

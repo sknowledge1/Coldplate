@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 use super::Report;
 
@@ -14,7 +14,7 @@ pub(super) type Attribute = (
     i32,
     i64,
     i32,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
 const COUNT: i32 = 1;
 const PERCENT: i32 = 6;

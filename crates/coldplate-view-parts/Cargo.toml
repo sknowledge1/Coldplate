@@ -25,4 +25,4 @@ i-slint-compiler = { version = "=1.19.1", features = ["rust"] }
 slint-build = "=1.19.1"
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn = { version = "3", features = ["full"] }

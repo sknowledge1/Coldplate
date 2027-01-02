@@ -1043,7 +1043,7 @@ impl Session {
                     self.start_profile = None;
                     self.active_profile = profile;
                     self.pending_profiles.clear();
-                    events.push(self.global_profiles_event());
+                    let place = events.len();
                     for deed in item.actions {
                         match deed {
                             Deed::ShowPage { page } => events.push(Event::ShowPage {
@@ -1063,6 +1063,7 @@ impl Session {
                             _ => {}
                         }
                     }
+                    events.insert(place, self.global_profiles_event());
                 }
                 Ok((
                     events,
