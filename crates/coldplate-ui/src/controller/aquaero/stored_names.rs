@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use coldplate_ipc::aquaero::{DeviceNames, Names, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
@@ -29,6 +30,8 @@ pub(super) struct Stored {
     read: u32,
     /// Whether the next reading of the page asks for the names too.
     wanted: bool,
+    /// What the last write told, kept while the names are read again without the user asking.
+    told: String,
     asked: Option<Asked>,
     /// Whether a page waits until the aquaero has answered a request another page left behind.
     blocks: bool,
@@ -101,17 +104,22 @@ impl Controller {
         let stored = &mut self.aquaero.stored;
         stored.wanted = open && (stored.wanted || !stored.open);
         stored.open = open;
+        if !open {
+            stored.told.clear();
+        }
     }
 
     pub(super) fn close_stored_names(&mut self) {
         let stored = &mut self.aquaero.stored;
         (stored.open, stored.wanted, stored.blocks) = (false, false, false);
         stored.names = None;
+        stored.told.clear();
         self.show_stored_names();
     }
 
     fn read_stored_names(&mut self) {
-        self.aquaero.stored.wanted = true;
+        let stored = &mut self.aquaero.stored;
+        (stored.wanted, stored.told) = (true, String::new());
         self.renew_stored_names();
     }
 
@@ -119,9 +127,16 @@ impl Controller {
     /// failed read only the user tries again.
     pub(super) fn renew_stored_names(&mut self) {
         let stored = &mut self.aquaero.stored;
-        let known = stored.names.as_ref().is_some_and(|n| !n.names.is_empty());
+        let known = stored.names.as_ref().filter(|n| !n.names.is_empty());
         let page = self.aquaero.page.as_ref();
-        stored.wanted |= stored.open && known && page.is_some_and(|page| page.read != stored.read);
+        if let Some(names) = known
+            && stored.open
+            && !stored.wanted
+            && page.is_some_and(|page| page.read != stored.read)
+        {
+            stored.wanted = true;
+            stored.told.clone_from(&names.note);
+        }
         if stored.wanted {
             self.request_aquaero();
             self.show_aquaero();
@@ -167,10 +182,14 @@ impl Controller {
         let Some(asked) = stored.asked.take_if(|asked| asked.query == query) else {
             return false;
         };
-        let names = match result {
+        let mut names = match result {
             Ok(snapshot) => snapshot.names.take().map(|n| *n).unwrap_or_default(),
             Err(problem) => DeviceNames::unread(problem.clone()),
         };
+        let told = std::mem::take(&mut stored.told);
+        if !asked.writes && names.note.is_empty() {
+            names.note = told;
+        }
         let blocks = std::mem::take(&mut stored.blocks);
         if blocks || Some(&asked.unit) != self.aquaero.selected.as_ref() {
             if asked.writes && !names.note.is_empty() {
@@ -184,7 +203,24 @@ impl Controller {
             }
             return false;
         }
+        // A change that waited would save names nobody has checked yet.
+        if result.is_err()
+            && asked.writes
+            && let Some(page) = &mut self.aquaero.page
+            && page.holds_back()
+        {
+            page.undo(Instant::now());
+            super::super::quadro::add_unsent(&mut names.note);
+            self.aquaero.lost = true;
+        }
+        let stored = &mut self.aquaero.stored;
+        // Opening the page while names were written asks for nothing that this answer lacks.
+        stored.wanted = false;
+        let unseen = (asked.writes && !stored.open).then(|| names.note.clone());
         (stored.names, stored.read) = (Some(names), query);
+        if let Some(note) = unseen.filter(|note| !note.is_empty()) {
+            self.aquaero_problem(&asked.unit.serial, &note);
+        }
         self.show_stored_names();
         let failed = result.is_err();
         if failed {
