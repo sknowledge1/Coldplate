@@ -18,7 +18,7 @@ const CHANGES: History<Settings> = History {
 
 /// The changes since the last save, which one undo takes back together.
 #[derive(Clone, Default)]
-pub(in crate::aquaero) struct Step(Option<Settings>);
+pub(in crate::aquaero) struct Step(pub(in crate::aquaero) Option<Settings>);
 
 impl Step {
     /// The same step with a change that starts from `before`.

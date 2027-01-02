@@ -41,20 +41,6 @@ fn one(fan: u8) -> Group {
 }
 
 impl Change {
-    fn reaches(self) -> Group {
-        match self {
-            Self::Assignment(change) => one(change.output),
-            Self::SharedAssignment(change) => (change.outputs(), [false; AQUABUS_FAN_COUNT]),
-            Self::Controller(change) => one(change.output),
-            Self::Preset(change) => one(change.output),
-            Self::SharedPreset(change) => (change.outputs, change.aquabus),
-            Self::Target(change) => one(change.output),
-            Self::SharedTarget(change) => (change.outputs, change.aquabus),
-            Self::Point(_, change) => one(change.output),
-            Self::SharedPoint(_, change) => (change.outputs, change.aquabus),
-        }
-    }
-
     fn check(self, snapshot: &Snapshot) -> Result<(), String> {
         match self {
             Self::Assignment(change) => snapshot.check_assignment_change(change),
@@ -291,29 +277,7 @@ impl Held {
             return Err(not_here());
         };
         change.check(snapshot)?;
-        let (outputs, slots) = change.reaches();
-        let mut checks = Vec::new();
-        for number in (1..=OUTPUT_COUNT).filter(|number| outputs[number - 1]) {
-            checks.push(Check::once(
-                format!("fan{number}"),
-                // i18n: a question on the web page; {0} is the number of an aquaero output
-                trf(
-                    "Make sure that only a fan is connected to output {0}, no pump. It may run slower after the change.",
-                    &[&number],
-                ),
-            ));
-        }
-        for number in (5..5 + AQUABUS_FAN_COUNT).filter(|number| slots[number - 5]) {
-            checks.push(Check::once(
-                format!("fan{number}"),
-                // i18n: a question on the web page; {0} is the number of a fan output of a device on the aquabus of an aquaero
-                trf(
-                    "Make sure that only a fan is connected as fan {0} on the aquabus, no pump. It may run slower after the change.",
-                    &[&number],
-                ),
-            ));
-        }
-        Ok(checks)
+        Ok(Vec::new())
     }
 
     pub fn request(edit: &Edit, serial: String, review: u32, query: u32) -> Option<Request> {
