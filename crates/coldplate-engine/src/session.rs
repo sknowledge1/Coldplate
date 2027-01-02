@@ -45,6 +45,7 @@ mod loops;
 pub(crate) mod older_window;
 mod overrides;
 mod profiles;
+pub mod quadro_overrides;
 mod recovery;
 mod remote;
 mod removal;
@@ -177,6 +178,8 @@ pub struct Session {
         coldplate_ipc::quadro::Target,
         coldplate_proto::quadro::SoftwareValues,
     )>,
+    quadro_override_packets: BTreeMap<String, coldplate_proto::quadro::Overrides>,
+    quadros_held: BTreeMap<String, quadro_overrides::Held>,
     device: Option<Device>,
     octo_changed: Option<Instant>,
     octo_connection: u64,
@@ -505,6 +508,8 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
+            quadro_override_packets: BTreeMap::new(),
+            quadros_held: BTreeMap::new(),
             aquaero_packets: Vec::new(),
             runtime: start.runtime,
             output_last: Vec::new(),
@@ -1659,6 +1664,7 @@ impl Session {
                 devices: self.seen.clone(),
             },
         ];
+        events.extend(self.quadro_overrides_events());
         events.extend(self.device_events());
         if !self.history.is_empty() {
             events.push(Event::History {

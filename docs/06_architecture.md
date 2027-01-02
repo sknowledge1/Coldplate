@@ -124,7 +124,7 @@ such as a container's own `/dev`.
   is refused without `confirmed`. Imports, restores and
   profile loads have own checks.
 - **Imports.** Refuse wrong formats, missing data and bad checksums. Another
-  serial or firmware only warns. Count a curve
+  serial only warns. Count a curve
   without minimum hold as zero at startup. Write settings, then names once,
   keeping slot 25 and unknown bytes. Read back each write.
 - **Copies.** Before each write the service copies the old report to

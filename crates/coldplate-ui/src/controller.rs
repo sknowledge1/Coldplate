@@ -1084,6 +1084,14 @@ impl Controller {
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_leak_feed, |this, field, value| this
             .edit_leak_feed(&field, value));
+        connect!(c, app, on_open_quadro_override, |this, channel, links| this
+            .open_quadro_override(channel, links));
+        connect!(
+            c,
+            app,
+            on_set_quadro_override_setting,
+            |this, key, value| this.set_quadro_override_setting(&key, &value)
+        );
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_edit_aquaero_feed, |this, field, value| this
@@ -1623,6 +1631,12 @@ impl Controller {
                 self.volume_answer(&serial, query, result);
             }
             Event::QuadroProfiles { .. } => {}
+            Event::QuadroOverrides {
+                serial,
+                overrides,
+                sent,
+                reported,
+            } => self.quadro_overrides_arrived(serial, overrides, sent, reported),
             Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
@@ -1738,6 +1752,7 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    self.quadro.overrides.known = protocol >= coldplate_ipc::QUADRO_OVERRIDES_SINCE;
                     window
                         .global::<App>()
                         .set_can_feed_aquaero(protocol >= coldplate_ipc::AQUAERO_FEEDS_SINCE);
@@ -2919,12 +2934,6 @@ impl Controller {
         };
         octo.set_serial(device.serial.as_str().into());
         octo.set_firmware(device.firmware.to_string().into());
-        let known = &coldplate_proto::versions::OCTO;
-        octo.set_firmware_tested(if known.knows(device.firmware) {
-            "".into()
-        } else {
-            known.tested_text().into()
-        });
         octo.set_hardware(device.hardware.to_string().into());
 
         let fans: Vec<FanConfig> = Fan::all()

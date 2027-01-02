@@ -2765,7 +2765,12 @@ impl Device {
         }
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
             controller.feed(time, &self.session);
+            let wanted = self.session.quadro_overrides(&controller.serial);
+            controller.override_with(wanted);
         }
+        let shown = self.quadros.iter().take(usize::from(quadros));
+        let held = shown.map(controller::Quadro::held).collect();
+        events.extend(self.session.quadros_hold(held));
         if self.leak_feed.demo(&self.session, &mut self.shield, time) {
             if let Some(sent) = self.leak_feed.state().and_then(|s| s.sent) {
                 if sent.values.rpm.is_some() {

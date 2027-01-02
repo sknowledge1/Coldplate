@@ -28,6 +28,21 @@ export struct QuadroChange {
     after: string,
 }
 
+export struct QuadroOverriding {
+    known: bool,
+    /// In hundredths.
+    input: int,
+    output: int,
+    /// In thousandths.
+    scale: int,
+}
+
+export struct QuadroOverride {
+    sent: QuadroOverriding,
+    reported: QuadroOverriding,
+    typed: bool,
+}
+
 export struct SensorFeed {
     sensor: int,
     source: int,

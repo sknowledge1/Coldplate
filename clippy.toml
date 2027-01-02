@@ -31,6 +31,7 @@ disallowed-methods = [
     { path = "coldplate_device::octo::OctoBulk::send_screen", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::octo::OctoBulk::send_sound", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::quadro::Feed::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
+    { path = "coldplate_device::quadro::Feed::send_overrides", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::quadro::Quadro::write_settings", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::quadro::Quadro::write_names", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::quadro::Quadro::save", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },

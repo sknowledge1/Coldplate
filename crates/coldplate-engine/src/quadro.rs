@@ -16,7 +16,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::quadro::{Part, Target, records};
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
-    Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
+    Fan, Names, Overrides, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
     USB_PRODUCT_ID,
 };
 use coldplate_proto::versions::{self, Look};
@@ -24,6 +24,7 @@ use coldplate_proto::versions::{self, Look};
 use crate::profiles::ProfileStore;
 use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
 use crate::reviews::{NOBODY, Reviews};
+use crate::session::quadro_overrides::Held;
 
 const STALE: Duration = Duration::from_secs(10);
 
@@ -252,6 +253,8 @@ struct Reader {
     found: Found,
     feed: Option<(Arc<Monitor>, Feed)>,
     feed_problem: String,
+    /// The overrides this QUADRO was sent last, since it was found or restarted.
+    sent: Option<Overrides>,
     hid: Option<Arc<Monitor>>,
     last: Instant,
     status: Option<Status>,
@@ -271,6 +274,7 @@ impl Reader {
             found: found.clone(),
             feed: None,
             feed_problem: String::new(),
+            sent: None,
             hid: None,
             last: Instant::now(),
             status: None,
@@ -286,6 +290,7 @@ impl Reader {
     fn invalidate(&mut self) {
         self.feed = None;
         self.feed_problem.clear();
+        self.sent = None;
         self.reviews = Reviews::default();
         self.loaded.clear();
     }
@@ -357,6 +362,31 @@ impl Reader {
         if empty {
             self.feed = None;
         }
+        Ok(())
+    }
+
+    /// Once for every change. The QUADRO keeps them by itself.
+    fn send_overrides(&mut self, wanted: Overrides) -> std::io::Result<()> {
+        let Some(reserved) = self.hid.clone() else {
+            return Ok(());
+        };
+        if self.sent == Some(wanted) {
+            return Ok(());
+        }
+        let claimed;
+        let feed = match &self.feed {
+            Some((_, feed)) => feed,
+            None => {
+                claimed = (reserved, Feed::claim(&self.found)?);
+                &claimed.1
+            }
+        };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to override the outputs of a QUADRO"
+        )]
+        feed.send_overrides(&wanted)?;
+        self.sent = Some(wanted);
         Ok(())
     }
 
@@ -601,17 +631,26 @@ impl Watch {
     pub fn feed(&mut self, session: &mut crate::session::Session) -> bool {
         let mut changed = false;
         for reader in self.readers.values_mut() {
-            let problem = match reader.send(session) {
-                Ok(()) => String::new(),
-                Err(error) => {
-                    reader.feed = None;
-                    let name = Source::quadro(&reader.found.serial).name;
-                    trf(
-                        "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
-                        &[&name, &error],
-                    )
-                }
-            };
+            let mut problem = String::new();
+            let name = Source::quadro(&reader.found.serial).name;
+            if let Err(error) = reader.send(session) {
+                problem = trf(
+                    "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
+                    &[&name, &error],
+                );
+                reader.feed = None;
+            }
+            let wanted = reader
+                .target()
+                .and_then(|t| session.quadro_overrides(&t.serial).copied());
+            if let Some(Err(error)) = wanted.map(|wanted| reader.send_overrides(wanted)) {
+                // i18n: {0} is a QUADRO, {1} the system error
+                problem = trf(
+                    "Cannot send the overrides to {0}. Its fans and pumps keep the last ones. Check USB access and close other programs using the interface. {1}",
+                    &[&name, &error],
+                );
+                reader.feed = None;
+            }
             if reader.feed_problem != problem {
                 if !problem.is_empty() {
                     session.note(&problem);
@@ -621,6 +660,45 @@ impl Watch {
             }
         }
         changed
+    }
+
+    /// What each QUADRO was sent, and what it reports itself.
+    pub fn held(&self) -> BTreeMap<String, Held> {
+        let held = self.readers.iter().filter_map(|(serial, reader)| {
+            let status = reader.status.as_ref()?;
+            let reported = status.fans.map(|fan| fan.overridden);
+            let reported = reported
+                .iter()
+                .all(Option::is_some)
+                .then(|| reported.map(Option::unwrap_or_default));
+            let sent = reader.sent;
+            Some((serial.clone(), Held { sent, reported }))
+        });
+        held.collect()
+    }
+
+    /// Nothing updates the linked overrides from now on, so none of them may keep a fan slow.
+    pub fn let_go(&mut self, session: &mut crate::session::Session) {
+        for (serial, reader) in &mut self.readers {
+            let Some(sent) = reader.sent else { continue };
+            let released = session.quadro_release(serial, sent);
+            if released == sent {
+                continue;
+            }
+            let name = Source::quadro(serial).name;
+            session.note(&match reader.send_overrides(released) {
+                // i18n: a line of the event log; {0} is a QUADRO
+                Ok(()) => trf(
+                    "Released the linked overrides that slowed fans of {0}",
+                    &[&name],
+                ),
+                // i18n: a line of the event log; {0} is a QUADRO, {1} says what went wrong
+                Err(error) => trf(
+                    "Linked overrides may still slow fans of {0}. Releasing them failed: {1}",
+                    &[&name, &error],
+                ),
+            });
+        }
     }
 
     pub fn look(&mut self, nodes: &[Found], on: bool) -> bool {
@@ -1554,7 +1632,10 @@ pub(crate) mod tests {
         let first = stored(&ask(&mut watch, &list).unwrap());
         let odd = folders.profiles_of("00001-00003");
         profiles::fill(&odd, &settings()).unwrap();
-        let odd = profiles::list(&odd);
+        let mut odd = profiles::list(&odd);
+        for (odd, first) in odd.iter_mut().zip(&first) {
+            odd.saved_at = first.saved_at;
+        }
         assert_eq!(odd, first, "also from a device that names no profile");
         for (number, profile) in (1..).zip(&first) {
             let own = now.with_profile(number).unwrap();

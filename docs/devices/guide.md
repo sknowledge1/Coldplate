@@ -91,7 +91,7 @@ old state could hold the relay.
   cannot tell the edition.
 - A fan can report **0 rpm** even with power at the output.
 - **Restore Original** needs everything but the fan power unchanged. A fan power file opens only on the same
-  pump, firmware and fan mode. It holds the serial number.
+  pump and fan mode. It holds the serial number.
 
 ## D5 NEXT
 
@@ -156,12 +156,12 @@ old state could hold the relay.
   Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
+- A typed **controller override** stays until the QUADRO restarts, also without Coldplate.
 - An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.
 - **Software sensors:** sending replaces all 16 readings, so stop other senders first. Only slots 1–8 are
   confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware
   pauses sending. Check fallback power before **Remove Source**.
 - Backups leave out software sensor sources, the aquabus address and LED controllers whose effect differs.
-- New animations start from [settings recorded on firmware 1028](quadro-protocol.md#templates), untested on others.
 
 ## RGBpx
 

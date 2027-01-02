@@ -18,13 +18,12 @@ use coldplate_proto::highflow::{
     AlarmRisk, Alarms, Difference, NameSlot, Setting, Settings, Status, USB_SPEC_LIMIT,
     alarms_firing_at_once,
 };
-use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
-    before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
-    save_file, unknown_bytes,
+    before_write_notice, keep_before_write, own_dump, print, refuse_foreign_bytes, save_file,
+    unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
@@ -232,10 +231,9 @@ fn status(serial: Option<&str>) -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "high flow NEXT on {}, firmware {}{}",
+        "high flow NEXT on {}, firmware {}",
         device.path().display(),
-        status.firmware,
-        firmware_note(&versions::HIGH_FLOW_NEXT, status.firmware)
+        status.firmware
     )?;
     writeln!(
         text,

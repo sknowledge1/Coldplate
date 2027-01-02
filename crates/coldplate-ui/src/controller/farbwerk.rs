@@ -339,11 +339,6 @@ impl Controller {
         let returns = window.global::<App>().get_can_return_farbwerk();
         let mut setup = FarbwerkSetup {
             device: trf("farbwerk 360 {0}", &[serial]).into(),
-            firmware_note: super::settings::unknown_firmware(
-                &coldplate_proto::versions::FARBWERK_360,
-                draft.firmware,
-            )
-            .into(),
             session: state.session,
             saving: state.pending.contains_key(&state.query),
             checking: state.checking,

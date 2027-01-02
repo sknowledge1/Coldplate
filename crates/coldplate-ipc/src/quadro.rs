@@ -134,6 +134,38 @@ impl Feeds {
     }
 }
 
+/// The overrides of one QUADRO: its four fans, then the LED strip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Overrides {
+    pub serial: String,
+    pub channels: Vec<crate::FanOverride>,
+}
+
+impl Overrides {
+    /// Nothing is overridden and nothing is linked.
+    pub fn is_none(&self) -> bool {
+        self.channels.iter().all(|one| one.is_none() && !one.linked)
+    }
+}
+
+/// The values of an override as numbers of a packet: hundredths, hundredths, thousandths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Overriding {
+    pub input_offset: i16,
+    pub output_offset: i16,
+    pub output_scale: i16,
+}
+
+impl From<coldplate_proto::quadro::Override> for Overriding {
+    fn from(one: coldplate_proto::quadro::Override) -> Self {
+        Self {
+            input_offset: one.input_offset,
+            output_offset: one.output_offset,
+            output_scale: one.output_scale,
+        }
+    }
+}
+
 pub(crate) fn valid_slots(slots: &[Feed], count: usize, allowed: fn(&str) -> bool) -> bool {
     let mut used = HashSet::new();
     !slots.is_empty()

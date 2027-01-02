@@ -1,5 +1,6 @@
 use super::{SoftwareSensor, Temperature};
 use crate::checksum::seal_report;
+use crate::octo::Override;
 
 pub type SoftwareValues = [Option<Temperature>; SoftwareSensor::COUNT];
 
@@ -16,9 +17,76 @@ pub fn software_sensor_packet(values: &SoftwareValues) -> [u8; 67] {
     packet
 }
 
+/// The four fans, then the LED strip.
+pub type Overrides = [Override; 5];
+pub const STRIP_CHANNEL: usize = 4;
+
+pub fn override_packet(overrides: &Overrides) -> [u8; 33] {
+    let mut packet = [0; 33];
+    packet[0] = 0x0c;
+    for (channel, one) in overrides.iter().enumerate() {
+        let offsets = if channel == STRIP_CHANNEL {
+            [0, 0]
+        } else {
+            [one.input_offset, one.output_offset]
+        };
+        let words = [offsets[0], offsets[1], one.output_scale];
+        for (block, word) in words.into_iter().enumerate() {
+            let at = 1 + 2 * (block * overrides.len() + channel);
+            packet[at..at + 2].copy_from_slice(&word.to_be_bytes());
+        }
+    }
+    seal_report(&mut packet);
+    packet
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_override_packet_has_the_recorded_bytes() {
+        let packet = |input, output, scale| {
+            let mut bytes = vec![0x0c];
+            bytes.extend(
+                [input, 0, 0, 0, 0, output, 0, 0, 0, 0]
+                    .map(i16::to_be_bytes)
+                    .concat(),
+            );
+            bytes.extend(
+                [scale, 1000, 1000, 1000, 1000]
+                    .map(i16::to_be_bytes)
+                    .concat(),
+            );
+            bytes
+        };
+        for (input, output, scale, checksum) in [
+            (550, 0, 1000, [0xd6, 0x15]),
+            (0, -750, 1000, [0xc8, 0x53]),
+            (0, 0, 1250, [0x30, 0x58]),
+            (100, 0, 1000, [0x05, 0x97]),
+            (0, 0, 1000, [0x4a, 0x97]),
+        ] {
+            let mut overrides = Overrides::default();
+            overrides[0] = Override {
+                input_offset: input,
+                output_offset: output,
+                output_scale: scale,
+            };
+            let recorded = [packet(input, output, scale), checksum.to_vec()].concat();
+            assert_eq!(override_packet(&overrides), *recorded);
+        }
+        let mut strip = Overrides::default();
+        strip[STRIP_CHANNEL] = Override {
+            input_offset: 5,
+            output_offset: 5,
+            output_scale: 500,
+        };
+        let sent = override_packet(&strip);
+        assert_eq!(sent[1..21], [0; 20]);
+        assert_eq!(sent[21..29], [0x03, 0xe8].repeat(4));
+        assert_eq!(sent[29..], [0x01, 0xf4, 0xe3, 0x97]);
+    }
 
     #[test]
     fn a_packet_replaces_all_sixteen_slots_and_seals_the_extra_sixteen_bytes() {
