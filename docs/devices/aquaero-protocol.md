@@ -109,17 +109,17 @@ voltage with 0 A and 0 W throughout (H#16, unresolved H#78).
 
 ## Names
 
-[Read from a 6 PRO](https://github.com/sknowledge1/Coldplate/issues/894) on 2104.
-Writes only simulated.
+[6 PRO](https://github.com/sknowledge1/Coldplate/issues/894), 2104. Writes only
+simulated.
 
-- Output `0x09`: `09 01`, address, length `0x1000`, 1024 zeros, packet number, `00 00`.
-  V asks for `0x94000`, `0x95000`, `0x96000`, and sends `06 00 0C` only after a
-  failure. Coldplate never does.
+- Output `0x09`: `09 01`, address, length `0x1000`, 1024 zeros, number, `00 00`.
+  V asks for `0x94000`, `0x95000`, `0x96000`, after a failure also sends
+  `06 00 0C`. Coldplate never does.
 - Input `0x0C`, four per request: `0C 01`, address, length `0x400`, data, number +
   1 to 4, CRC-16/USB over 1–1035.
-- 512 slots of 24 bytes, at most 23 used: Windows-1252, then zeros. Unnamed ones hold
-  a default like "Fan 9".
-- Output `0x0A` (V): slot, zero byte, name. Fan 1 is `0x50`. The save follows.
+- 512 slots of 24 bytes, 23 used: Windows-1252, then zeros. Unnamed: a default like
+  "Fan 9".
+- Output `0x0A` (V): slot, zero byte, name. Fan 1 is `0x50`. Then save.
 - Structure 1013: one block at `0x9C000`, 22 bytes per name (P).
 
 ## Settings report `0x0B`
@@ -332,7 +332,8 @@ is available and after the timeout, until data returns.
 
 ### Service and window writes
 
-Coldplate's own limits, also for undo. Writes need structure 1200, hardware
+Coldplate's own limits, also for undo. The window has wider ones for fans,
+presets and targets. Writes need structure 1200, hardware
 5600/6000 and descriptor lengths 2707 for `0x0B` and 7 for `0x06`. A descriptor
 with a long item, push or pop is refused.
 

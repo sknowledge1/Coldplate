@@ -16,7 +16,7 @@ import { Aquaero4AlarmPage } from "aquaero4-alarms.slint";
 import { Aquaero4TimerPage } from "aquaero4-timer.slint";
 import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4FlowPanel, Aquaero4Profiles } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
-import { AquaeroDraft } from "aquaero-parts.slint";
+import { AquaeroBar, AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroNamesPage } from "aquaero-names.slint";
 import { AquaeroStoredNamesPanel } from "aquaero-stored-names.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
@@ -117,7 +117,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
     property <bool> aquaero-pages: root.device.aquaero && App.service-connected && root.readable && root.device.reading == ""
-        && (root.controllers || App.other-view == DeviceView.fans);
+        && (root.controllers || App.other-view == DeviceView.fans || App.other-view == DeviceView.outputs);
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.aquaero-pages || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
     property <string> silence: !App.service-connected ? @tr("Waiting for the Coldplate service.")
         : root.device.reading != "" ? root.device.reading
@@ -146,7 +146,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> aquaero4-names: root.aquaero4-sensors && App.aquaero4-names.changes.length > 0 && App.aquaero4-names.review == "";
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
-    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
+    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready;
+    property <bool> aquaero-bar: root.device.aquaero && root.showing && App.aquaero-setup.ready && (App.other-view != DeviceView.names || App.aquaero-setup.problem != "");
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.aquaero4-names || root.xt-fan);
     property <bool> kept: !root.d5-names && (root.d5-pump || root.d5-fan);
     property <bool> quadro: root.showing && root.device.quadro;
@@ -171,11 +172,6 @@ export component OtherDevicePage inherits Rectangle {
         if root.d5-review { scroller.show-from(0px); }
     }
 
-    property <string> aquaero-outcome: !root.aquaero-pages ? "" : App.aquaero-setup.writing ? "writing" : App.aquaero-setup.change-result;
-    changed aquaero-outcome => {
-        if root.aquaero-outcome != "" { scroller.show-from(0px); }
-    }
-
     property <DeviceView> farbwerk-view: root.device.farbwerk ? App.other-view : DeviceView.details;
     changed farbwerk-view => {
         if root.farbwerk-view != DeviceView.details { scroller.show-from(0px); }
@@ -188,7 +184,7 @@ export component OtherDevicePage inherits Rectangle {
 
     scroller := PageScroll {
         y: 0px;
-        height: parent.height - (root.unsaved || root.quadro ? root.bar : 0px);
+        height: parent.height - (root.unsaved || root.quadro || root.aquaero-bar ? root.bar : 0px);
         if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && (App.other-view != DeviceView.alarms || root.device.aquaero4) && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !((root.device.highflow || root.device.aquaero) && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: @tr("Live Readings");
             Label { text: root.silence; }
@@ -524,6 +520,12 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.aquaero-bar && !root.unsaved: AquaeroBar {
+        y: parent.height - self.height;
+        init => { root.bar = self.height; }
+        changed height => { root.bar = self.height; }
     }
 
     if root.quadro && !root.unsaved: QuadroBar {

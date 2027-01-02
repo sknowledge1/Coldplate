@@ -9,23 +9,64 @@ use slint::ComponentHandle;
 use super::own_names::label;
 use super::{Awaiting, Unit};
 use crate::controller::Controller;
-use crate::{App, AquaeroSetup, AquaeroStoredNames, D5PageChange, DeviceView};
+use crate::{App, AquaeroStoredNames, D5PageChange, DeviceView};
 
-/// What the page knows about the names an aquaero itself keeps.
+/// A request for names under way.
+struct Asked {
+    unit: Unit,
+    query: u32,
+    writes: bool,
+}
+
+/// What the page knows about the names an aquaero itself keeps. They come with a reading of its
+/// settings, so the page waits for them like for any other reading.
 #[derive(Default)]
 pub(super) struct Stored {
     /// Whether the Names page is open, so that opening it reads once and no more.
     open: bool,
     names: Option<DeviceNames>,
-    /// The aquaero a request under way is for, and whether it writes.
-    asked: Option<(Unit, bool)>,
+    /// The number of the reading that brought the names. A write has to name it.
+    read: u32,
+    /// Whether the next reading of the page asks for the names too.
+    wanted: bool,
+    asked: Option<Asked>,
+    /// Whether a page waits until the aquaero has answered a request another page left behind.
+    blocks: bool,
     /// Whether a button was pressed while a name given here was still on its way to the service.
     renamed: bool,
 }
 
 impl Stored {
-    pub(super) fn asked(&self) -> Option<&Unit> {
-        self.asked.as_ref().map(|(unit, _)| unit)
+    pub(super) fn asked(&self, query: u32) -> Option<&Unit> {
+        let asked = self.asked.as_ref().filter(|asked| asked.query == query);
+        asked.map(|asked| &asked.unit)
+    }
+
+    pub(super) fn ask(&mut self, unit: Unit, query: u32, writes: bool) {
+        self.wanted = false;
+        if !writes {
+            self.names = None;
+        }
+        self.asked = Some(Asked {
+            unit,
+            query,
+            writes,
+        });
+    }
+
+    pub(super) fn wanted(&self) -> bool {
+        self.wanted
+    }
+
+    pub(super) fn blocks(&self) -> bool {
+        self.blocks
+    }
+
+    /// Whether the service would refuse another reading of this aquaero for now.
+    pub(super) fn holds_up(&mut self, unit: &Unit) -> bool {
+        let asked = self.asked.as_ref();
+        self.blocks = asked.is_some_and(|asked| asked.unit.serial == unit.serial);
+        self.blocks
     }
 }
 
@@ -54,98 +95,113 @@ impl Controller {
             })
     }
 
-    /// Reads the names when their page opens.
+    /// The names are wanted when their page opens.
     pub(super) fn follow_stored_names(&mut self, app: &App) {
         let open = app.get_other_view() == DeviceView::Names && self.has_stored_names();
-        if open && !self.aquaero.stored.open {
-            // The service refuses a second kind of read while the settings are on their way.
-            if app.get_aquaero_setup().reading || app.get_aquaero_setup().writing {
-                return;
-            }
-            self.read_stored_names();
-        }
-        self.aquaero.stored.open = open;
+        let stored = &mut self.aquaero.stored;
+        stored.wanted = open && (stored.wanted || !stored.open);
+        stored.open = open;
     }
 
     pub(super) fn close_stored_names(&mut self) {
-        self.aquaero.stored.open = false;
-        self.aquaero.stored.names = None;
+        let stored = &mut self.aquaero.stored;
+        (stored.open, stored.wanted, stored.blocks) = (false, false, false);
+        stored.names = None;
         self.show_stored_names();
     }
 
     fn read_stored_names(&mut self) {
-        self.ask_stored_names(None);
+        self.aquaero.stored.wanted = true;
+        self.renew_stored_names();
     }
 
-    /// Reads again what the open page shows, after another window changed the aquaero. After a
+    /// Reads the names if they are wanted, or if the page was read again without them. After a
     /// failed read only the user tries again.
-    pub(super) fn renew_stored_names(&mut self) -> bool {
-        let stored = &self.aquaero.stored;
+    pub(super) fn renew_stored_names(&mut self) {
+        let stored = &mut self.aquaero.stored;
         let known = stored.names.as_ref().is_some_and(|n| !n.names.is_empty());
-        let open = stored.open && known;
-        if open {
-            self.read_stored_names();
+        let page = self.aquaero.page.as_ref();
+        stored.wanted |= stored.open && known && page.is_some_and(|page| page.read != stored.read);
+        if stored.wanted {
+            self.request_aquaero();
+            self.show_aquaero();
+            self.show_stored_names();
         }
-        open
     }
 
-    fn ask_stored_names(&mut self, names: Option<List>) {
+    fn write_stored_names(&mut self, names: List) {
         let Some(unit) = self.aquaero.selected.clone() else {
             return;
         };
-        if self.aquaero.stored.asked.is_some() || self.aquaero.writing.is_some() {
+        let query = self.aquaero.next_query();
+        let stored = &mut self.aquaero.stored;
+        let Some(page) = (self.aquaero.page.as_mut()).filter(|page| {
+            !page.busy()
+                && page.reading.is_none()
+                && page.read == stored.read
+                && stored.asked.is_none()
+        }) else {
             return;
-        }
-        let (serial, read) = (unit.serial.clone(), self.aquaero.query);
-        self.aquaero.stored.asked = Some((unit, names.is_some()));
-        if names.is_none() {
-            self.aquaero.stored.names = None;
-        }
-        self.start_aquaero_query();
-        if let Some(window) = self.window.upgrade() {
-            window.global::<App>().set_aquaero_setup(AquaeroSetup {
-                reading: names.is_none(),
-                writing: names.is_some(),
-                ..Default::default()
-            });
-        }
-        let query = self.aquaero.query;
-        let request = match names {
-            Some(names) => Request::WriteAquaeroNames {
-                serial,
-                read,
-                query,
-                names,
-            },
-            None => Request::ReadAquaeroNames { serial, query },
+        };
+        page.reading = Some(query);
+        let (serial, read) = (unit.serial.clone(), page.read);
+        stored.ask(unit, query, true);
+        let request = Request::WriteAquaeroNames {
+            serial,
+            read,
+            query,
+            names,
         };
         self.send(request, Awaiting::AquaeroSettings(query));
+        self.show_aquaero();
         self.show_stored_names();
     }
 
-    pub(super) fn stored_names_answered(&mut self, snapshot: &mut Snapshot) {
-        if self.aquaero.stored.asked.take().is_some() {
-            self.aquaero.stored.names = snapshot.names.take().map(|names| *names);
-        }
-        self.show_stored_names();
-    }
-
-    /// Whether the failed request was one for names.
-    pub(super) fn stored_names_failed(&mut self, problem: &str) -> bool {
-        let Some((unit, _)) = self.aquaero.stored.asked.take() else {
+    /// Takes the names out of an answer. Returns whether nothing else is left to do with it.
+    pub(super) fn stored_names_result(
+        &mut self,
+        query: u32,
+        result: &mut Result<Snapshot, String>,
+    ) -> bool {
+        let stored = &mut self.aquaero.stored;
+        let Some(asked) = stored.asked.take_if(|asked| asked.query == query) else {
             return false;
         };
-        if Some(&unit) == self.aquaero.selected.as_ref() {
-            self.aquaero.stored.names = Some(DeviceNames::unread(problem.to_owned()));
-        } else {
-            self.problem(problem);
+        let names = match result {
+            Ok(snapshot) => snapshot.names.take().map(|n| *n).unwrap_or_default(),
+            Err(problem) => DeviceNames::unread(problem.clone()),
+        };
+        let blocks = std::mem::take(&mut stored.blocks);
+        if blocks || Some(&asked.unit) != self.aquaero.selected.as_ref() {
+            if asked.writes && !names.note.is_empty() {
+                self.aquaero_problem(&asked.unit.serial, &names.note);
+            }
+            if blocks {
+                self.aquaero.stored.wanted = self.aquaero.stored.open;
+                self.request_aquaero();
+                self.show_aquaero();
+                self.show_stored_names();
+            }
+            return false;
         }
+        (stored.names, stored.read) = (Some(names), query);
         self.show_stored_names();
-        true
+        let failed = result.is_err();
+        if failed {
+            // The settings are read again without the names.
+            self.aquaero.opening = None;
+            if let Some(page) = &mut self.aquaero.page {
+                page.reading = None;
+            }
+            self.request_aquaero();
+            self.show_aquaero();
+        }
+        failed
     }
 
     pub(super) fn stored_names_lost(&mut self) {
-        if let Some((_, true)) = self.aquaero.stored.asked.take() {
+        let asked = self.aquaero.stored.asked.take();
+        if asked.is_some_and(|asked| asked.writes) {
             self.problem(&tr(
                 "The service disconnected while it wrote names to the aquaero. Read the names again.",
             ));
@@ -170,14 +226,14 @@ impl Controller {
         match (action, stored) {
             ("read", _) => self.read_stored_names(),
             ("write", Some(stored)) => {
-                self.ask_stored_names(Some(stored.differences(&here).missing));
+                self.write_stored_names(stored.differences(&here).missing);
             }
             ("keep", Some(stored)) => {
-                self.ask_stored_names(Some(stored.differences(&here).replacing()));
+                self.write_stored_names(stored.differences(&here).replacing());
             }
             ("restore", Some(stored)) if !stored.previous.is_empty() => {
                 let names = stored.previous.clone();
-                self.ask_stored_names(Some(names));
+                self.write_stored_names(names);
             }
             ("use", Some(stored)) => {
                 for (key, name) in stored.differences(&here).unused {
@@ -214,16 +270,12 @@ impl Controller {
             return;
         };
         let here = self.aquaero_names(&unit.serial);
-        let asked = self
-            .aquaero
-            .stored
-            .asked
-            .as_ref()
-            .map(|(_, writes)| *writes);
+        let stored = &self.aquaero.stored;
+        let writing = stored.asked.as_ref().is_some_and(|asked| asked.writes);
         let mut shown = AquaeroStoredNames {
             shown: true,
-            reading: asked == Some(false),
-            writing: asked == Some(true),
+            reading: !writing && (stored.wanted || stored.asked.is_some()),
+            writing,
             ..Default::default()
         };
         if let Some(stored) = &self.aquaero.stored.names {

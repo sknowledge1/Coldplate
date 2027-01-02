@@ -1,10 +1,7 @@
 use std::collections::BTreeMap;
 
-use coldplate_ipc::aquaero::{DeviceNames, Snapshot as AquaeroSettings, placed};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::aquaero::{DeviceNames, placed};
 use coldplate_proto::aquaero::StoredNames;
-
-use super::Device;
 
 /// Made-up names on the simulated aquaero 6.
 pub(super) struct Names {
@@ -33,7 +30,13 @@ impl Default for Names {
 }
 
 impl Names {
-    fn write(&mut self, names: &BTreeMap<String, String>) -> Result<(), String> {
+    pub(super) fn shown(&self) -> DeviceNames {
+        let mut shown = DeviceNames::new(&self.stored);
+        shown.previous.clone_from(&self.previous);
+        shown
+    }
+
+    pub(super) fn write(&mut self, names: &BTreeMap<String, String>) -> Result<(), String> {
         let placed = placed(names, &self.stored)?;
         self.previous = placed
             .iter()
@@ -43,25 +46,5 @@ impl Names {
             self.stored.take_report(&place.report(&name));
         }
         Ok(())
-    }
-}
-
-impl Device {
-    /// `names` are the ones to write, with the answer they were chosen on.
-    pub(super) fn aquaero_names(
-        &mut self,
-        names: Option<(u32, BTreeMap<String, String>)>,
-    ) -> Result<AquaeroSettings, String> {
-        if let Some((read, names)) = names {
-            if self.aquaero_read != Some(read) {
-                return Err(tr("Read the aquaero settings again."));
-            }
-            self.aquaero_names.write(&names)?;
-        }
-        let mut snapshot = self.aquaero_snapshot();
-        let mut shown = DeviceNames::new(&self.aquaero_names.stored);
-        shown.previous.clone_from(&self.aquaero_names.previous);
-        snapshot.names = Some(Box::new(shown));
-        Ok(snapshot)
     }
 }
