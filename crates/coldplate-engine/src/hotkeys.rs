@@ -1,12 +1,14 @@
+use futures_lite::StreamExt as _;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Deed, Hotkey, hex};
-use zbus::blocking::{Connection, MessageIterator};
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+use zbus::block_on;
+use zbus::{Connection, MessageStream};
 use zbus::{MatchRule, message};
+use zbus::{ObjectPath, OwnedVariant, Variant};
 
 use crate::threads;
 
@@ -26,9 +28,11 @@ pub enum Report {
     Note(String),
 }
 
-type Results = HashMap<String, OwnedValue>;
+type Results = HashMap<String, OwnedVariant>;
 
 enum Message {
+    Stop,
+    Disconnected,
     Want {
         hotkeys: Vec<Hotkey>,
         ask: bool,
@@ -184,31 +188,31 @@ fn request_path(unique_name: &str, token: &str) -> String {
 
 fn shortcuts_in(results: &Results) -> HashMap<String, String> {
     let mut found = HashMap::new();
-    let Some(Value::Array(shortcuts)) = results.get("shortcuts").map(|value| &**value) else {
+    let Some(Variant::Array(shortcuts)) = results.get("shortcuts").map(|value| &**value) else {
         return found;
     };
     for shortcut in shortcuts.inner() {
-        let Value::Structure(shortcut) = shortcut else {
+        let Variant::Structure(shortcut) = shortcut else {
             continue;
         };
-        let [Value::Str(id), Value::Dict(details)] = shortcut.fields() else {
+        let [Variant::Str(id), Variant::Dict(details)] = shortcut.fields() else {
             continue;
         };
         let keys = details
             .iter()
             .find_map(|(key, value)| {
-                let Value::Str(key) = key else {
+                let Variant::Str(key) = key else {
                     return None;
                 };
                 if key.as_str() != "trigger_description" {
                     return None;
                 }
                 match value {
-                    Value::Value(inner) => match &**inner {
-                        Value::Str(text) => Some(text.to_string()),
+                    Variant::Variant(inner) => match &**inner {
+                        Variant::Str(text) => Some(text.to_string()),
                         _ => None,
                     },
-                    Value::Str(text) => Some(text.to_string()),
+                    Variant::Str(text) => Some(text.to_string()),
                     _ => None,
                 }
             })
@@ -220,6 +224,12 @@ fn shortcuts_in(results: &Results) -> HashMap<String, String> {
 
 pub struct Keys {
     sender: Sender<Message>,
+}
+
+impl Drop for Keys {
+    fn drop(&mut self) {
+        let _ = self.sender.send(Message::Stop);
+    }
 }
 
 impl Keys {
@@ -276,6 +286,7 @@ struct Worker {
 
 impl Worker {
     fn run(mut self) {
+        let mut current = Vec::new();
         loop {
             let message = match self.later.pop_front() {
                 Some(message) => message,
@@ -285,7 +296,23 @@ impl Worker {
                 },
             };
             match message {
+                Message::Stop => {
+                    if let Some(connection) = self.connection.take() {
+                        let _ = block_on(connection.close());
+                    }
+                    return;
+                }
+                Message::Disconnected => {
+                    self.connection = None;
+                    self.session = None;
+                    self.binding = None;
+                    (self.report)(Report::Bound(false));
+                    if !current.is_empty() {
+                        self.again = Some((Instant::now() + FIRST_RETRY, current.clone()));
+                    }
+                }
                 Message::Want { hotkeys, ask } => {
+                    current.clone_from(&hotkeys);
                     self.wait = FIRST_RETRY;
                     self.told = None;
                     self.ask(hotkeys, ask);
@@ -359,13 +386,13 @@ impl Worker {
         if let (Some(connection), Ok(path)) =
             (&self.connection, ObjectPath::try_from(session.as_str()))
         {
-            let _ = connection.call_method(
+            let _ = block_on(connection.call_method(
                 Some(PORTAL),
                 path,
                 Some("org.freedesktop.portal.Session"),
                 "Close",
                 &(),
-            );
+            ));
         }
     }
 
@@ -373,17 +400,26 @@ impl Worker {
         if let Some(connection) = &self.connection {
             return Ok(connection.clone());
         }
-        let connection = Connection::session().map_err(|error| error.to_string())?;
+        let connection = block_on(
+            zbus::connection::Builder::session()
+                .method_timeout(PATIENCE)
+                .build(),
+        )
+        .map_err(|error| error.to_string())?;
         let rule = MatchRule::builder()
             .msg_type(message::Type::Signal)
             .path_namespace(PORTAL_PATH)
-            .map_err(|error| error.to_string())?
-            .build();
-        let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))
+            .build()
             .map_err(|error| error.to_string())?;
+        let mut signals = block_on(MessageStream::for_match_rule(
+            rule,
+            &connection,
+            std::num::NonZeroUsize::new(64),
+        ))
+        .map_err(|error| error.to_string())?;
         let own = self.own.clone();
         threads::spawn("coldplate-portal", move || {
-            for signal in signals.flatten() {
+            while let Some(Ok(signal)) = block_on(signals.next()) {
                 let header = signal.header();
                 let (Some(interface), Some(member)) = (header.interface(), header.member()) else {
                     continue;
@@ -412,16 +448,17 @@ impl Worker {
                     return;
                 }
             }
+            let _ = own.send(Message::Disconnected);
         })
         .map_err(|error| threads::problem(&error))?;
-        let nothing: HashMap<&str, Value<'_>> = HashMap::new();
-        let _ = connection.call_method(
+        let nothing: HashMap<&str, Variant<'_>> = HashMap::new();
+        let _ = block_on(connection.call_method(
             Some(PORTAL),
             PORTAL_PATH,
             Some("org.freedesktop.host.portal.Registry"),
             "Register",
             &(APP_ID, nothing),
-        );
+        ));
         self.connection = Some(connection.clone());
         Ok(connection)
     }
@@ -448,6 +485,10 @@ impl Worker {
                     code,
                     results,
                 }) if answered == path => return Ok((code, results)),
+                Ok(end @ (Message::Stop | Message::Disconnected)) => {
+                    self.later.push_back(end);
+                    return Err(tr("the desktop did not answer"));
+                }
                 Ok(other) => self.later.push_back(other),
                 Err(RecvTimeoutError::Timeout) => {
                     // i18n: after "The desktop cannot be asked for hotkeys:"
@@ -466,28 +507,27 @@ impl Worker {
             return Ok(session.clone());
         }
         let token = self.token();
-        let options: HashMap<&str, Value<'_>> = HashMap::from([
-            ("handle_token", Value::from(token.as_str())),
-            ("session_handle_token", Value::from("coldplate")),
+        let options: HashMap<&str, Variant<'_>> = HashMap::from([
+            ("handle_token", Variant::from(token.as_str())),
+            ("session_handle_token", Variant::from("coldplate")),
         ]);
         let path = Self::answer_at(connection, &token);
-        connection
-            .call_method(
-                Some(PORTAL),
-                PORTAL_PATH,
-                Some(SHORTCUTS),
-                "CreateSession",
-                &(options,),
-            )
-            .map_err(|error| error.to_string())?;
+        block_on(connection.call_method(
+            Some(PORTAL),
+            PORTAL_PATH,
+            Some(SHORTCUTS),
+            "CreateSession",
+            &(options,),
+        ))
+        .map_err(|error| error.to_string())?;
         let (code, results) = self.answer(&path)?;
         if code != 0 {
             // i18n: after "The desktop cannot be asked for hotkeys:"
             return Err(tr("the desktop refused to keep hotkeys for Coldplate"));
         }
         let session = match results.get("session_handle").map(|value| &**value) {
-            Some(Value::Str(session)) => session.to_string(),
-            Some(Value::ObjectPath(session)) => session.to_string(),
+            Some(Variant::Str(session)) => session.to_string(),
+            Some(Variant::ObjectPath(session)) => session.to_string(),
             _ => {
                 // i18n: after "The desktop cannot be asked for hotkeys:"
                 return Err(tr("the desktop did not say where it keeps the hotkeys"));
@@ -514,18 +554,17 @@ impl Worker {
 
         if !ask {
             let token = self.token();
-            let options: HashMap<&str, Value<'_>> =
-                HashMap::from([("handle_token", Value::from(token.as_str()))]);
+            let options: HashMap<&str, Variant<'_>> =
+                HashMap::from([("handle_token", Variant::from(token.as_str()))]);
             let path = Self::answer_at(&connection, &token);
-            connection
-                .call_method(
-                    Some(PORTAL),
-                    PORTAL_PATH,
-                    Some(SHORTCUTS),
-                    "ListShortcuts",
-                    &(&session_path, options),
-                )
-                .map_err(|error| error.to_string())?;
+            block_on(connection.call_method(
+                Some(PORTAL),
+                PORTAL_PATH,
+                Some(SHORTCUTS),
+                "ListShortcuts",
+                &(&session_path, options),
+            ))
+            .map_err(|error| error.to_string())?;
             let (code, results) = self.answer(&path)?;
             let known = if code == 0 {
                 shortcuts_in(&results)
@@ -553,30 +592,29 @@ impl Worker {
                 (id.clone(), description, trigger(&hotkey.keys))
             })
             .collect();
-        let shortcuts: Vec<(&str, HashMap<&str, Value<'_>>)> = described
+        let shortcuts: Vec<(&str, HashMap<&str, Variant<'_>>)> = described
             .iter()
             .map(|(id, description, keys)| {
                 let mut details =
-                    HashMap::from([("description", Value::from(description.as_str()))]);
+                    HashMap::from([("description", Variant::from(description.as_str()))]);
                 if !keys.is_empty() {
-                    details.insert("preferred_trigger", Value::from(keys.as_str()));
+                    details.insert("preferred_trigger", Variant::from(keys.as_str()));
                 }
                 (id.as_str(), details)
             })
             .collect();
         let token = self.token();
-        let options: HashMap<&str, Value<'_>> =
-            HashMap::from([("handle_token", Value::from(token.as_str()))]);
+        let options: HashMap<&str, Variant<'_>> =
+            HashMap::from([("handle_token", Variant::from(token.as_str()))]);
         let path = Self::answer_at(&connection, &token);
-        connection
-            .call_method(
-                Some(PORTAL),
-                PORTAL_PATH,
-                Some(SHORTCUTS),
-                "BindShortcuts",
-                &(&session_path, shortcuts, "", options),
-            )
-            .map_err(|error| error.to_string())?;
+        block_on(connection.call_method(
+            Some(PORTAL),
+            PORTAL_PATH,
+            Some(SHORTCUTS),
+            "BindShortcuts",
+            &(&session_path, shortcuts, "", options),
+        ))
+        .map_err(|error| error.to_string())?;
         self.binding = Some(path);
         (self.report)(Report::Bound(false));
         Ok(())
@@ -616,7 +654,19 @@ impl Worker {
 
 #[cfg(test)]
 mod tests {
-    use super::trigger;
+    use super::*;
+
+    // On login the desktop returns the shortcuts it kept for this user.
+    #[test]
+    fn saved_shortcut_survives_a_portal_reply() {
+        let details = HashMap::from([("trigger_description", Variant::from("Super+F1"))]);
+        let results = HashMap::from([("shortcuts", Variant::from(vec![("key", details)]))]);
+        let reply = zbus::Message::signal(PORTAL_PATH, REQUEST, "Response")
+            .build(&(0u32, results))
+            .unwrap();
+        let (_, results): (u32, Results) = reply.body().deserialize().unwrap();
+        assert_eq!(shortcuts_in(&results)["key"], "Super+F1");
+    }
 
     #[test]
     fn the_keys_of_the_number_pad_get_the_names_the_desktop_knows() {
