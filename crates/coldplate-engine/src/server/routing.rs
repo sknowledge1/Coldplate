@@ -272,8 +272,9 @@ impl Service {
             target,
             before,
             after,
+            wide,
         } = request
-            && after.iter().any(|slot| !before.contains(slot))
+            && coldplate_ipc::quadro::adds_quadro_feed(before, after, wide.as_ref())
             && !self
                 .quadros
                 .target(&target.serial)

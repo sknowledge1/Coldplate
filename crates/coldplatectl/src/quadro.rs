@@ -200,15 +200,21 @@ fn status(serial: Option<&str>) -> CommandResult {
         }
     }
     for (index, sensor) in status.software_sensors.iter().enumerate() {
-        if let Some(temperature) = sensor
-            && status.software_units[index] == 3
-        {
-            writeln!(
+        let code = status.software_units[index];
+        match sensor {
+            Some(temperature) if code == 3 => writeln!(
                 text,
                 "Software sensor {:2}: {:6.2} °C",
                 index + 1,
                 temperature.celsius()
-            )?;
+            )?,
+            Some(value) if coldplate_ipc::quadro::shown_as(code).is_some() => writeln!(
+                text,
+                "Software sensor {:2}: {}",
+                index + 1,
+                coldplate_ipc::values::held_text(value.0, code)
+            )?,
+            _ => {}
         }
     }
     writeln!(

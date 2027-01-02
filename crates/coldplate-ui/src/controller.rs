@@ -1752,7 +1752,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    self.quadro.feeds_units = protocol >= coldplate_ipc::QUADRO_SENSOR_UNITS_SINCE;
                     self.quadro.overrides.known = protocol >= coldplate_ipc::QUADRO_OVERRIDES_SINCE;
+                    self.quadro.feeds_wide = protocol >= coldplate_ipc::QUADRO_WIDE_SCALE_SINCE;
                     window
                         .global::<App>()
                         .set_can_feed_aquaero(protocol >= coldplate_ipc::AQUAERO_FEEDS_SINCE);
@@ -2014,12 +2016,13 @@ impl Controller {
             }
             Event::SoftwareSensors {
                 quadros,
+                quadros_wide,
                 aquaeros,
                 sources,
                 scaling,
                 units,
             } => {
-                self.quadro_feeds_changed(quadros);
+                self.quadro_feeds_changed(coldplate_ipc::quadro::sources(&quadros, &quadros_wide));
                 self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;

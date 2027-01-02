@@ -2,12 +2,12 @@ use std::time::Instant;
 
 use crate::firmware::{Gains, TargetController, on_curve};
 use coldplate_engine::session::quadro_overrides::Held;
-use coldplate_ipc::quadro::{Profile, records};
-use coldplate_ipc::{Request, hex, i18n::tr};
+use coldplate_ipc::quadro::{Profile, records, sensors_of_fans, shown_as, suits_a_fan};
+use coldplate_ipc::{Request, Unit, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::quadro::{
     CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, Overrides, PROFILE_COUNT,
-    Setting, Settings, Status, Temperature, TemperatureSensor,
+    Setting, Settings, SoftwareSensor, Status, Temperature, TemperatureSensor,
 };
 
 fn lighting(report: &mut [u8], index: u8) {
@@ -192,6 +192,10 @@ fn initial_names(index: u8) -> Names {
     names
 }
 
+/// Of the values the software sensors report.
+pub(super) type Units = [Unit; SoftwareSensor::COUNT];
+pub(super) const UNITS: Units = [Unit::Celsius; SoftwareSensor::COUNT];
+
 pub(super) struct Quadro {
     pub serial: String,
     index: u8,
@@ -210,6 +214,8 @@ pub(super) struct Quadro {
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
     sent: Option<(u64, coldplate_proto::quadro::SoftwareValues)>,
+    pub units: Units,
+    pub new_units: bool,
     /// What was sent last, and what the made-up QUADRO works with.
     overrides: Option<Overrides>,
 }
@@ -241,6 +247,8 @@ impl Quadro {
             targets: Default::default(),
             running: [true; Fan::COUNT],
             sent: None,
+            units: UNITS,
+            new_units: false,
             overrides: None,
         }
     }
@@ -434,7 +442,20 @@ impl Quadro {
 
     pub fn feed(&mut self, time: u64, session: &coldplate_engine::session::Session) {
         if let Some(values) = session.quadro_values(&self.target()) {
-            self.sent = Some((time, *values));
+            let mut values = *values;
+            for sensor in sensors_of_fans(&self.saved) {
+                let value = &mut values[sensor.index()];
+                *value = value.filter(|value| suits_a_fan(value.code));
+            }
+            for (unit, value) in self.units.iter_mut().zip(values) {
+                if let Some((new, _)) = value.and_then(|value| shown_as(value.code))
+                    && new != *unit
+                {
+                    *unit = new;
+                    self.new_units = true;
+                }
+            }
+            self.sent = Some((time, values));
         }
     }
 
@@ -472,8 +493,8 @@ impl Quadro {
         if let Some((sent, values)) = self.sent
             && time.saturating_sub(sent) < 6
         {
-            status.software_sensors = values;
-            status.software_units = values.map(|v| if v.is_some() { 3 } else { 0 });
+            status.software_sensors = values.map(|value| Some(Temperature(value?.raw)));
+            status.software_units = values.map(|value| value.map_or(0, |value| value.code));
         }
         for sensor in TemperatureSensor::all() {
             if let Some(reading) = &mut status.temperatures[sensor.index()] {

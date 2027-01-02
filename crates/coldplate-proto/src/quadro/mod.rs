@@ -12,7 +12,10 @@ mod settings;
 mod status;
 mod templates;
 
-pub use bulk::{Overrides, STRIP_CHANNEL, SoftwareValues, override_packet, software_sensor_packet};
+pub use bulk::{
+    Overrides, STRIP_CHANNEL, SoftwareValue, SoftwareValues, override_packet,
+    software_sensor_packet,
+};
 pub use names::{NameSlot, Names};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::Setting;
