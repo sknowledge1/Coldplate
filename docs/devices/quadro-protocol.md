@@ -4,7 +4,7 @@ USB `0c70:f00d`. Coldplate **read** firmware 1034 (#142, #144), never wrote.
 Other hardware evidence is **reported**. Assumptions follow the
 [OCTO](octo-protocol.md).
 
-- [open-aqua](https://github.com/lamba92/open-aqua) `ac7ca99` (Apache-2.0): 1033 #8 confirmed fans, temperatures and flow against the Windows software. Fan 1 mode 4 crashed settings reads (`1925e8b`). On 1034 fixed 100% failed (#2 Windows), verification failed (#11, #17 Linux). #17 involved 962 bytes and misplaced checksum (`183316a`).
+- [open-aqua](https://github.com/lamba92/open-aqua) `ac7ca99` (Apache-2.0): 1033 #8 confirmed fans, temperatures and flow against the Windows software. On 1034 fixed 100% failed (#2 Windows), verification failed (#11, #17 Linux).
 - [aquacontrol](https://github.com/stefanriegel/aquacontrol) 1033, [acm-quadro](https://github.com/roadhero/acm-quadro) 1034 (MIT): writes, saves, power cuts, names
 - [quadroctl](https://github.com/TimSC/quadroctl) (BSD-3-Clause): 1033 layout. [quadro-ctl](https://github.com/DanielRamosAcosta/quadro-ctl) `4b5cd91` (unlicensed, facts only): 1033 software sensor tests
 - [leoratte](https://github.com/leoratte/aquacomputer-quadro-control) (GPL-3.0): 1028 layout and factory capture, source of the factory values below
@@ -20,7 +20,7 @@ Interrupt IN about once per second. Coldplate and kernel accept ≥161 bytes,
 through fan 4 speed. Later fields may be absent. Lengths:
 
 - **165:** expected by open-aqua, firmware unknown
-- **188:** kernel repository, 1028. `0xA4 + 2n`, labelled `pwm[4]`, held 2580, 5500, 2580, 2580, only fan 2 matching power. Byte `0xB8`, labelled brightness, held `0xFF`. Both meanings open.
+- **188:** kernel repository, 1028. `0xA4 + 2n`, labelled `pwm[4]`, held 2580, 5500, 2580, 2580, only fan 2 matching power. Meaning open.
 - **220:** kernel notes 1032, aquacontrol, quadroctl, acm-quadro, [liquidctl](https://github.com/liquidctl/liquidctl) (GPL-3.0-or-later, firmware unspecified). #142 saw active profile byte 1 at `0xDB`. `0xA4 + 8n`: input offset (0.01 K), output offset, scale ×1000, requested output, mapped linearly to minimum..maximum (aquacontrol).
 
 Fields:
@@ -40,11 +40,10 @@ Whole 961-byte HID feature via GET_REPORT and SET_REPORT.
 - `0x06/08`: 10..1000 pulses/litre (kernel, factory 169), correction ±10% at 0.01%, signed (Windows software, simulated device; kernel notes, leoratte, [manual §9.2](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf))
 - `0x0A + 2n`: four signed offsets ±15 K at 0.01 K (kernel)
 - `0x18A/18B`: brightness byte 0..255 (factory 255), flags `0x0002` off (aquacontrol visual check)
-- `0x3BD/3BF`: profile byte, checksum
+- `0x3BD/3BF`: chosen profile 1..4 (byte), checksum
 
-The [OCTO flow sensor table](octo-protocol.md#flow-calibration) is unverified
-on QUADRO. Aquabus slots, and whether stored pulses match the sensor selected
-in the Windows software, are open on
+Eight values of the [OCTO flow sensor table](octo-protocol.md#flow-calibration)
+were seen on a simulated QUADRO, the rest is assumed. Aquabus slots are open on
 [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 **Fans**, four records at `0x12 + 9n`, factory values also seen in #142:
@@ -57,13 +56,15 @@ Without speed feedback, boost can hold 100% regardless of request (quadroctl).
 **Controllers**, bases `0x37/8C/E1/136`, 85 bytes each including the mode byte
 before (aquacontrol, kernel notes, leoratte), factory values in parentheses:
 
-- −1, byte: 0 preset, 1 target, 2 curve, 3..6 follow fans 1..4 (0). From leoratte, fan 2 mode 5 in aquacontrol backup
+- −1, byte: 0 preset, 1 target, 2 curve, 3..6 follow fans 1..4 (0) (leoratte)
 - +0/+2/+4: preset (100%), source 0..3 physical, 4 flow, 5..20 software, `0xFFFF` none (none), target (35 °C)
 - +6/+8/+10/+12/+14/+16 decimal: P (1400), I (1200), D (0), reset 0.1 s (4 s, leoratte D2), hysteresis 0.01 K (0.20 K), unknown (1)
 - +0x12, +0x14+2i, +0x34+2i: startup temperature, temperature and output of points i=0..15
 
-In #142, presets 0.00/20.00/50.20/20.00% matched earlier status and startup
-was 28 °C. Mode, source, target, PID, reset and hysteresis matched factory.
+On a simulated QUADRO the Windows software kept to the [OCTO's
+ranges](octo-protocol.md#sensors-and-fans), maximum power from 5%. It wrote
+equal point temperatures, and target or curve without a source. The window does
+too, the service accepts wider values.
 
 ### RGBpx
 
@@ -71,13 +72,12 @@ Eight records at `0x18D + 70n`, from [aquacontrol
 captures](https://github.com/stefanriegel/aquacontrol/blob/428bcd7388c4c95f73bbfee78aaa73ea74a47eba/docs/led-layout.md)
 of individual changes. Ranges can overlap within [90 LEDs, manual §§5.8 and
 11](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf).
-Priority is unknown. Manual §11.4 allows up to eight controllers with
-identical settings.
+Priority is unknown.
 
 - +0/+1/+2, bytes: strip 0, zero-based first LED, count (assumed from displayed ranges and OCTO)
 - +3, byte: effect. 0 seen unused, 1 single colour, `0x12` switch
-- +4: switch flags 1 fade, 2 blink, `0x4000` source brightness
-- +6: source 0 input 1, 1..3 inputs 2..4 (assumed), 4 flow, `0xFFFF` none
+- +4: `0x4000` and `0x8000`: source drives the first and second value. Switch: 1 fade, 2 blink, `0x4000` brightness
+- +6: source 0..3 inputs 1..4, 4 flow, `0xFFFF` none
 - +10/+12: signed limits, whole °C or l/h
 - +22/+26: count, signed thresholds (first two reported, rest assumed). A switch needs 1..5, increasing within limits
 - +46+4i: six colours. Hue word 0..1535, saturation and value bytes 0..255. Single uses the first, switch one more than thresholds
@@ -108,23 +108,18 @@ byte at +15, signed words from +22, colours:
 
 All have source `0xFFFF`, filters 15 and 25, and curves at +10 and +16 mapping
 0..1000 to 1..255, except +15 as above. Unused words are zero, unused colours
-red (0, 255, 255). Coldplate edits only exact matches: factory controller 5,
+red. Coldplate edits only exact matches: factory controller 5,
 with invalid hue 2000, stays read-only.
 
 #### Templates
 
-**Assumed:** an added or changed effect is a whole template, keeping +0..2 on
-a change. Removal writes the empty slot. Only seen: from the factory to the
-1028 report, slot 1 went from rotating rainbow to single colour on the same
-LEDs, +3..69 then matching that layout and 46 of 70 bytes equal in both. Slot
-7 went from a dormant record to the empty slot. No single step was observed.
+On a simulated QUADRO the Windows software writes an added or changed effect
+as a whole template, keeping +0..2 on a change, and a removal as the empty slot.
+Templates seen on hardware:
 
 - 1028 report: single colour slot 1, scanner 2, colour sequence 3, blinking 4 (five colours), empty 7
 - 1033 report: colour switch slot 1 (input 1, 20..70 °C, thresholds 35 and 45), empty 3–6
 - Factory: rotating rainbow slot 1
-
-Open: animation templates on firmware other than 1028, the switch on other
-than 1033.
 
 ### aquabus
 
@@ -161,7 +156,7 @@ Coldplate accepts up to 8 KiB, with or without a BOM. No QUADRO export seen.
 - `settings`: 961-byte `0x03` report, then 52 zero bytes
 - `flash`: 1013-byte `0x08` names report
 - First byte 0 is read as the report ID, as in [OCTO exports](octo-protocol.md#backup-files)
-- Byte `0x3BD`: a difference warns of another profile, meaning unverified
+- Byte `0x3BD`: a difference warns of another profile
 
 The meaning of `DataVersion` and the outer `Hash` are unverified. **Never
 apply XML or use it for undo.**
@@ -169,29 +164,36 @@ apply XML or use it for undo.**
 ## Saving
 
 Coldplate's writes are untested on hardware. It sends the whole report with
-unedited bytes preserved, compares every byte on read-back, then after 3.8 s
-sends feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and
-aquacontrol send. **Persistence remains unproven:**
+unedited bytes preserved, compares every byte on read-back, then 3.8 s after
+the last read-back sends feature `02 00 00 00 02 00 00 00 00 34 C6`, as open-aqua
+and aquacontrol do. Names get none, as in the Windows software on a simulated
+QUADRO. **Persistence remains unproven:**
 
 - **1028:** leoratte output save, power loss untested
 - **1033:** aquacontrol feature save survived a power cut (starts 220 → 221). LEDs waited for the save despite correct read-back.
 - **1034:** acm-quadro output save persisted. #144 descriptor lists `0x02` only as 11-byte output alongside input `0x01` (220), features `0x03` (961) and `0x08` (1013).
-- **Unspecified:** kernel `aqc_send_ctrl_data` sends an immediate feature save, persistence unknown
 
 **Any output could drive a pump.** Minimum, maximum, fallback, preset or curve
 below 20%, or disabling hold minimum, needs confirmation of every affected
 output, followers included (`--force` in `coldplatectl`). Check the settings a
 mode change activates and the users of calibrated inputs, also on restore.
 
-The [service](../06_architecture.md) writes only what was reviewed, for the
-same serial, firmware, profile and start. Settings and names are reviewed and
-undone separately, and writing either clears every client's reviews. Undo is
-offered only while the QUADRO still shows the state last written. RGBpx
-changes one slot at a time.
+The [service](../06_architecture.md) writes only to the serial, firmware,
+profile and state a change was made for. Settings changed before one save
+share its undo, offered only while the QUADRO shows the state last written. RGBpx changes one slot at a time.
 
 - **JSON restore** needs the same device, firmware and profile. It leaves names and address alone, and RGBpx needs matching layouts.
 - **Raw restore** keeps the address unless `--file-address`, which allows no other change. Unknown differences need `--unknown-bytes` or a [matching dump](../01_user-guide.md).
-- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Match with the Windows software ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)) and restart behaviour on QUADRO are unverified.
+- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Those recorded on a simulated QUADRO, none past 110 °C, match.
+
+## Override packet `0x0C`
+
+33 bytes, sent like the software sensors and without a save. After the ID come
+five words each of input offset (0.01 K), output offset (0.01%) and scale ×1000,
+for fans 1..4 and the strip (offsets 0), then the CRC over 1..30. The Windows
+software sends it once per change (simulated QUADRO). Coldplate repeats it
+after a new connection, wake-up or restart. **Its effect on fans and how long
+it lasts are unmeasured.**
 
 ## Software sensor packet `0x04`
 

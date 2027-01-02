@@ -8,13 +8,12 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use aws_lc_rs::digest;
 use coldplate_ipc::aquaero::Names;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Request, SeenDevice, SettingChange};
 use serde_json::{Value, json};
 
-use super::{PageAsk, hex, refusal};
+use super::{PageAsk, refusal};
 use crate::readings::Source;
 use crate::session::Ask;
 
@@ -40,19 +39,16 @@ enum Edit {
     FanPowerBack(u8),
 }
 
+/// A question that is asked once.
 struct Check {
-    once: Option<String>,
+    key: String,
     line: String,
 }
 
 impl Check {
     fn once(key: impl Into<String>, line: String) -> Self {
-        let once = Some(key.into());
-        Self { once, line }
-    }
-
-    fn now(line: String) -> Self {
-        Self { once: None, line }
+        let key = key.into();
+        Self { key, line }
     }
 }
 
@@ -152,7 +148,7 @@ impl Held {
 
     fn checks(&self, edit: &Edit) -> Result<Vec<Check>, String> {
         match self {
-            Self::Quadro(held) => held.checks(edit),
+            Self::Quadro(held) => held.check(edit).map(|()| Vec::new()),
             Self::D5Next(held) => held.checks(edit),
             Self::Xt(held) => held.checks(edit),
             Self::Aquaero(held) => held.checks(edit),
@@ -371,15 +367,8 @@ impl Unit {
         }
     }
 
-    fn token(&self, check: &Check, edit: &Edit) -> String {
-        match &check.once {
-            Some(key) => format!("once/{}{key}", self.id),
-            None => {
-                let whole = format!("{edit:?}{:?}{}", self.held.back(edit), check.line);
-                let hash = digest::digest(&digest::SHA256, whole.as_bytes());
-                format!("now/{}", hex(&hash.as_ref()[..8]))
-            }
-        }
+    fn token(&self, check: &Check) -> String {
+        format!("once/{}{}", self.id, check.key)
     }
 
     fn prepare(&self, job: &Job) -> Result<(Edit, u32), String> {
@@ -405,7 +394,7 @@ impl Unit {
         checks.extend(self.held.checks(&edit).map_err(message)?);
         let open: Vec<(String, String)> = checks
             .into_iter()
-            .map(|check| (self.token(&check, &edit), check.line))
+            .map(|check| (self.token(&check), check.line))
             .filter(|(token, _)| !job.confirm.contains(token))
             .collect();
         if !open.is_empty() {

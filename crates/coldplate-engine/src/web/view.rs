@@ -674,14 +674,31 @@ impl Seen {
             .enumerate()
             .map(|(index, profile)| {
                 let loads = profile.actions.iter().find_map(|deed| match deed {
-                    coldplate_ipc::Deed::DeviceProfile { profile, .. } => Some(*profile),
+                    coldplate_ipc::Deed::DeviceProfile { profile, serial }
+                        if coldplate_ipc::play::quadro_of(serial).is_none() =>
+                    {
+                        Some(*profile)
+                    }
                     _ => None,
                 });
+                let quadros: Vec<Value> = profile
+                    .actions
+                    .iter()
+                    .filter_map(|deed| match deed {
+                        coldplate_ipc::Deed::DeviceProfile { profile, serial } => {
+                            let serial = coldplate_ipc::play::quadro_of(serial)?;
+                            let name = crate::readings::Source::quadro(serial).name;
+                            Some(json!({ "name": name, "profile": profile }))
+                        }
+                        _ => None,
+                    })
+                    .collect();
                 json!({
                     "name": profile.name,
                     "colour": format!("#{:06x}", profile.colour_at(index)),
                     "icon": if profile.icon.is_empty() { "" } else { icons::commands(&profile.icon) },
                     "device_profile": loads.unwrap_or(0),
+                    "quadros": quadros,
                 })
             })
             .collect();

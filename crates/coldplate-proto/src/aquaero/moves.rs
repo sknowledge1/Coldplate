@@ -1,8 +1,8 @@
 use super::{
-    CONTROLLER_CURVE, CONTROLLER_END, CONTROLLER_NONE, CONTROLLER_OFFSET, CONTROLLER_PID,
-    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, FAN_BLOCK_LEN, FAN_BLOCK_START, FAN_COUNT, Model,
-    OUTPUT_COUNT, OutputMode, SETTINGS_STRUCTURE_OFFSET, Settings, SettingsError, TARGET_MAX,
-    TARGET_MIN, TemperatureSource,
+    CONTROLLER_CURVE, CONTROLLER_END, CONTROLLER_OFFSET, CONTROLLER_PID, CONTROLLER_PRESET,
+    CONTROLLER_TWO_POINT, FAN_BLOCK_LEN, FAN_BLOCK_START, FAN_COUNT, Model, OUTPUT_COUNT,
+    OutputMode, SETTINGS_STRUCTURE_OFFSET, Settings, SettingsError, TARGET_MAX, TARGET_MIN,
+    TemperatureSource,
 };
 
 pub fn movable(id: u16) -> bool {
@@ -15,10 +15,6 @@ pub fn is_curve(id: u16) -> bool {
 
 pub fn is_preset(id: u16) -> bool {
     (CONTROLLER_PRESET..CONTROLLER_END).contains(&id)
-}
-
-fn known(id: u16) -> bool {
-    id == CONTROLLER_NONE || (CONTROLLER_PID..CONTROLLER_END).contains(&id)
 }
 
 impl Settings {
@@ -48,7 +44,7 @@ impl Settings {
         }
         for slot in 0..FAN_COUNT {
             let id = self.controller_id(slot);
-            if !known(id) {
+            if !model.knows_controller(id) {
                 return Err(SettingsError::UnknownAssignment);
             }
             if slot >= OUTPUT_COUNT && !by_curve && (id == from || id == to) {
@@ -73,7 +69,7 @@ impl Settings {
         match to {
             CONTROLLER_PID..CONTROLLER_TWO_POINT => {
                 let pid = controls.targets[usize::from(to - CONTROLLER_PID)];
-                if !TemperatureSource::confirmed(pid.source) {
+                if !model.may_follow(pid.source) {
                     return Err(SettingsError::TargetSource);
                 }
                 TemperatureSource::refuse_virtual(pid.source)?;
@@ -85,7 +81,7 @@ impl Settings {
                 }
             }
             CONTROLLER_CURVE..CONTROLLER_PRESET => {
-                controls.curves[usize::from(to - CONTROLLER_CURVE)].check_fan_curve()?;
+                controls.curves[usize::from(to - CONTROLLER_CURVE)].check_fan_curve(model)?;
             }
             _ => {
                 let value = controls.presets[usize::from(to - CONTROLLER_PRESET)];
@@ -103,7 +99,10 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Group, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRUCTURE_VERSION};
+    use super::super::{
+        CONTROLLER_NONE, Group, OutputMode, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        STRUCTURE_VERSION, tests::changed,
+    };
     use super::*;
 
     const PRESET_5: u16 = 0x60;
@@ -180,10 +179,8 @@ mod tests {
             (0x5AC, 0x18, PID_2, SettingsError::VirtualSource),
             (0x5AC, 0x19, PID_2, SettingsError::VirtualSource),
             (0x5AC, 0x1A, PID_2, SettingsError::TargetSource),
-            (0x5AC, 0xFFFF, PID_2, SettingsError::TargetSource),
             (0x5AE, 0x7FFF, PID_2, SettingsError::TargetValue),
             (0x5AE, 8001, PID_2, SettingsError::TargetValue),
-            (0x6A4, 0xFFFF, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x0C, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x1A, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x1B, CURVE_3, SettingsError::CurveSource),
@@ -227,14 +224,14 @@ mod tests {
             ),
             (
                 0x2F8,
-                0x7C,
+                0x7F,
                 None,
                 Model::Aquaero6,
                 SettingsError::UnknownAssignment,
             ),
             (
                 0x230,
-                0x7C,
+                0x7F,
                 None,
                 Model::Aquaero6,
                 SettingsError::UnknownAssignment,
@@ -295,6 +292,36 @@ mod tests {
             .with_fan_controller(Model::Aquaero6, 2, PRESET_5, PID_2)
             .unwrap();
         assert_eq!(after.as_report(), moved(&bytes, PID_2).as_slice());
+    }
+
+    #[test]
+    fn a_fan_on_an_led_controller_blocks_no_other_fan() {
+        for code in [0x7C, 0x7D, 0x7E] {
+            let mut bytes = rig();
+            put(&mut bytes, 0x21C, code);
+            let settings = Settings::from_report(&bytes).unwrap();
+            let after = settings
+                .with_fan_controller(Model::Aquaero6, 2, PRESET_5, PID_2)
+                .unwrap();
+            assert_eq!(after.as_report(), moved(&bytes, PID_2).as_slice());
+            assert_eq!(
+                after.with_fan_controller(Model::Aquaero6, 2, PID_2, PRESET_5),
+                Ok(settings.clone())
+            );
+            assert!(
+                settings
+                    .with_fan_controller(Model::Aquaero6, 0, code, PID_2)
+                    .is_err()
+            );
+            let mode = settings
+                .with_modes(&[(0, OutputMode::Pwm)], Model::Aquaero6)
+                .unwrap();
+            assert_eq!(changed(&settings, &mode), [(539, 0x02)]);
+            assert_eq!(
+                settings.with_fan_controller(Model::Aquaero5, 2, PRESET_5, PID_2),
+                Err(SettingsError::UnknownAssignment)
+            );
+        }
     }
 
     #[test]

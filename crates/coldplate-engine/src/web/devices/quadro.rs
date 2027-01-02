@@ -7,7 +7,7 @@ use coldplate_proto::quadro::{
 use serde_json::{Value, json};
 
 use super::super::view::flow_view;
-use super::{Check, Edit, Modes, not_here};
+use super::{Edit, Modes, not_here};
 use crate::session::Ask;
 
 const NO_SOURCE: i32 = 0xFFFF;
@@ -171,34 +171,11 @@ impl Held {
         Ok(Edit::Settings(changes))
     }
 
-    pub fn checks(&self, edit: &Edit) -> Result<Vec<Check>, String> {
-        let Edit::Settings(changes) = edit else {
-            return Ok(Vec::new());
-        };
-        let before = self.settings()?;
-        let shown = preview(before, changes)?;
-        let mut checks = Vec::new();
-        let mut found = false;
-        for fan in Fan::all() {
-            let low =
-                shown.low && shown.outputs.contains(&fan) || shown.source_risks.contains(&fan);
-            let name = self.name(NameSlot::Fan(fan));
-            found |= low;
-            if low && !is_pump(None, &name) {
-                // i18n: a question on the web page; {0} is the name of an output
-                let line = trf(
-                    "{0} could stop or run below 20 %. Make sure that no pump is connected to it.",
-                    &[&name],
-                );
-                checks.push(Check::once(format!("fan{}", fan.number()), line));
-            }
+    pub fn check(&self, edit: &Edit) -> Result<(), String> {
+        if let Edit::Settings(changes) = edit {
+            preview(self.settings()?, changes)?;
         }
-        if shown.low && !found {
-            checks.push(Check::now(tr(
-                "These changes could stop a pump or run it below 20 %. Check the affected outputs.",
-            )));
-        }
-        Ok(checks)
+        Ok(())
     }
 
     pub fn request(&self, edit: &Edit, serial: String, read: u32, query: u32) -> Option<Request> {

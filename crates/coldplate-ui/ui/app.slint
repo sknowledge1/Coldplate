@@ -483,7 +483,9 @@ export component AppWindow inherits Window {
         if page == Page.other-device {
             let device = App.other-devices[App.other-selected];
             if App.other-view == DeviceView.pump { return @tr("Pump"); }
-            if App.other-view == DeviceView.fans { return device.d5next || device.xt || device.quadro ? @tr("Fan") : @tr("Outputs"); }
+            if App.other-view == DeviceView.fans { return device.aquaero ? @tr("Fans") : device.d5next || device.xt || device.quadro ? @tr("Fan") : @tr("Outputs"); }
+            if App.other-view == DeviceView.outputs { return @tr("Outputs"); }
+            if App.other-view == DeviceView.alarm-actions { return @tr("Alarm Actions"); }
             if App.other-view == DeviceView.controllers { return @tr("Controllers"); }
             if App.other-view == DeviceView.sensors { return @tr("Sensors"); }
             if App.other-view == DeviceView.display { return @tr("Display"); }
@@ -491,7 +493,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.standby { return @tr("Standby"); }
             if App.other-view == DeviceView.usb-current { return @tr("USB Current"); }
             if App.other-view == DeviceView.aquabus { return @tr("Aquabus"); }
-            if App.other-view == DeviceView.alarms { return @tr("Alarm Settings"); }
+            if App.other-view == DeviceView.alarms { return device.aquaero ? @tr("Alarm Configuration") : @tr("Alarm Settings"); }
             if App.other-view == DeviceView.timer { return @tr("Timer"); }
             if App.other-view == DeviceView.names { return @tr("Names"); }
             if App.other-view == DeviceView.rgb { return @tr("RGB Outputs"); }

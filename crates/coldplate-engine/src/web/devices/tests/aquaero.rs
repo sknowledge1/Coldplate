@@ -68,12 +68,11 @@ fn a_fan_on_the_aquabus_shows_its_controller_and_where_to_change_it() {
 }
 
 #[test]
-fn a_shared_preset_asks_about_every_fan_it_reaches() {
+fn a_preset_of_several_fans_slows_them_down_without_a_question() {
     let held = held(&[(1, PRESET_1), (5, PRESET_1), (6, PRESET_1)]);
     let edit = held.edit(&power(4000)).unwrap();
-    let keys = held.checks(&edit).unwrap().into_iter();
-    let keys: Vec<String> = keys.filter_map(|check| check.once).collect();
-    assert_eq!(keys, ["fan1", "fan5", "fan6"]);
+    assert!(matches!(edit, Edit::Aquaero(Change::SharedPreset(_))));
+    assert!(held.checks(&edit).unwrap().is_empty());
 }
 
 #[test]
@@ -364,12 +363,29 @@ fn a_fan_alone_on_its_controller_names_the_sensor_as_the_reason() {
 }
 
 #[test]
+fn a_fan_on_a_controller_without_a_source_can_be_changed() {
+    let mut bench = Aquaero::new(0);
+    for at in [0x59C, 0x61C] {
+        bench.report[at..at + 2].fill(0xFF);
+    }
+    bench.sources = [None; SOURCE_COUNT];
+    for change in [target(800), second_point(700)] {
+        let answer = bench.ask(&change);
+        assert_eq!(
+            (&answer["ok"], &answer["error"]),
+            (&json!(true), &json!(null))
+        );
+    }
+    assert_eq!(bench.writes, 2);
+}
+
+#[test]
 fn a_controller_of_several_fans_is_changed_for_all_of_them() {
     let pid = aquaero::CONTROLLER_PID;
-    for (fans, keys) in [
-        (vec![(1, pid)], vec!["fan1"]),
-        (vec![(1, pid), (2, pid)], vec!["fan1", "fan2"]),
-        (vec![(1, pid), (5, pid)], vec!["fan1", "fan5"]),
+    for fans in [
+        vec![(1, pid)],
+        vec![(1, pid), (2, pid)],
+        vec![(1, pid), (5, pid)],
     ] {
         let mut held = held(&fans);
         let snapshot = held.0.as_mut().unwrap();
@@ -397,8 +413,6 @@ fn a_controller_of_several_fans_is_changed_for_all_of_them() {
             matches!(edit, Edit::Aquaero(Change::SharedTarget(_))),
             fans.len() > 1
         );
-        let asked = held.checks(&edit).unwrap().into_iter();
-        let asked: Vec<String> = asked.filter_map(|check| check.once).collect();
-        assert_eq!(asked, keys);
+        assert!(held.checks(&edit).unwrap().is_empty());
     }
 }

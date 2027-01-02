@@ -505,11 +505,6 @@ impl Controller {
         };
         let mut setup = FlowSetup {
             device: trf("high flow NEXT {0}", &[serial]).into(),
-            firmware_note: super::settings::unknown_firmware(
-                &coldplate_proto::versions::HIGH_FLOW_NEXT,
-                draft.firmware,
-            )
-            .into(),
             changes: changes.into(),
             problem: error.into(),
             confirmation: match review {

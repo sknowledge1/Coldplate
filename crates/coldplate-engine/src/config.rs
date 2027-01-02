@@ -192,7 +192,9 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 13;
+const SETTINGS_VERSION: u32 = 14;
+/// Written while nothing newer is used, so an older version keeps reading the file as its own.
+const PLAIN_VERSION: u32 = 13;
 
 const NEWER_COPY: &str = "newer-settings";
 
@@ -225,6 +227,8 @@ pub struct Automation {
     pub profiles: GlobalProfiles,
     pub hotkeys: Vec<Hotkey>,
     pub overrides: Vec<FanOverride>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quadro_overrides: Vec<coldplate_ipc::quadro::Overrides>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -396,6 +400,7 @@ impl Default for Automation {
             profiles: GlobalProfiles::default(),
             hotkeys: Vec::new(),
             overrides: Vec::new(),
+            quadro_overrides: Vec::new(),
         }
     }
 }
@@ -962,7 +967,16 @@ impl Config {
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let settings = self.to_toml().map_err(io::Error::other)?;
-        let automation = serde_json::to_vec_pretty(&self.play)?;
+        let plain = self.play.quadro_overrides.is_empty();
+        let play = Automation {
+            version: if plain {
+                PLAIN_VERSION
+            } else {
+                SETTINGS_VERSION
+            },
+            ..self.play.clone()
+        };
+        let automation = serde_json::to_vec_pretty(&play)?;
         let accounts = serde_json::to_vec_pretty(&self.accounts)?;
         Self::from_text(path, &settings, false).map_err(io::Error::other)?;
         serde_json::from_slice::<Automation>(&automation)?;

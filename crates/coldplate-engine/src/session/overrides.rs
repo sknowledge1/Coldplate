@@ -23,6 +23,7 @@ enum SetPowerUse<'a> {
     Feed(&'a str, &'a Feed),
     Source(usize, &'a str),
     Override(usize, &'a FanOverride),
+    QuadroOverride(&'a str, usize, &'a FanOverride),
 }
 
 fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
@@ -61,13 +62,94 @@ fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
     let overrides = overrides
         .filter(|(_, over)| follows_set_power(over, feeds, worked))
         .map(|(channel, over)| SetPowerUse::Override(channel, over));
+    let on_quadros = config.play.quadro_overrides.iter().flat_map(|unit| {
+        let channels = unit.channels.iter().enumerate();
+        channels
+            .filter(|(_, over)| follows_set_power(over, feeds, worked))
+            .map(|(channel, over)| SetPowerUse::QuadroOverride(&unit.serial, channel, over))
+    });
     actions
         .map(SetPowerUse::Action)
         .chain(rules.map(SetPowerUse::Rule))
         .chain(slots)
         .chain(sources)
         .chain(overrides)
+        .chain(on_quadros)
         .collect()
+}
+
+/// An input offset, an output offset and a scale as the numbers of a packet.
+pub(super) fn as_sent((input, output, scale): (f64, f64, f64)) -> Override {
+    let fitted = |value: f64, low: f64, high: f64| {
+        if value.is_finite() {
+            value.round().clamp(low, high) as i16
+        } else {
+            0
+        }
+    };
+    let offset = |value: f64| {
+        fitted(
+            value * 100.0,
+            -Override::OFFSET_LIMIT * 100.0,
+            Override::OFFSET_LIMIT * 100.0,
+        )
+    };
+    Override {
+        input_offset: offset(input),
+        output_offset: offset(output),
+        output_scale: if scale.is_finite() {
+            fitted(scale * 1000.0, 0.0, Override::SCALE_LIMIT * 1000.0)
+        } else {
+            Override::NONE.output_scale
+        },
+    }
+}
+
+pub(super) fn drives_no_override(settings: &FanOverride) -> Option<Outcome> {
+    let id = [
+        &settings.input_source,
+        &settings.output_source,
+        &settings.scale_source,
+    ]
+    .into_iter()
+    .find(|id| !values::can_drive_override(id))?;
+    let automation = id
+        .strip_prefix("host/")
+        .is_some_and(values::of_an_automation);
+    Some(Outcome::failed(if automation {
+        // i18n: refused when an output action or a hotkey is chosen as a source of a fan's override
+        tr("The reading of an output action or a hotkey cannot drive an override.")
+    } else {
+        tr("A raw output or torque reading cannot drive an override.")
+    }))
+}
+
+/// The input value a part of an override is linked to: input offset, output offset or scale.
+pub(super) fn override_input(id: String, output: &str, part: usize, icon: &str) -> InputValue {
+    let (title, unit, decimals, maximum, startup) = [
+        (tr_static("Input offset"), Unit::Number, 0, 100.0, 0.0),
+        (tr_static("Output offset"), Unit::Percent, 0, 100.0, 0.0),
+        (tr_static("Output scale"), Unit::Number, 2, 2.0, 1.0),
+    ][part];
+    let name = format!("{output}.{title}");
+    InputValue {
+        id,
+        name: name.clone(),
+        active: true,
+        unit,
+        decimals,
+        minimum: 0.0,
+        maximum,
+        startup,
+        restore: false,
+        controls: vec![InputControl {
+            name,
+            icon: icon.to_string(),
+            tray: true,
+            ..InputControl::slider()
+        }],
+        icon: icon.to_string(),
+    }
 }
 
 impl Session {
@@ -84,7 +166,7 @@ impl Session {
             Some(SetPowerUse::Feed(..) | SetPowerUse::Source(..)) => Err(tr(
                 "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor.",
             )),
-            Some(SetPowerUse::Override(..)) => Err(tr(
+            Some(SetPowerUse::Override(..) | SetPowerUse::QuadroOverride(..)) => Err(tr(
                 "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot change the speed of a fan or pump or the brightness of a strip.",
             )),
         }
@@ -160,30 +242,7 @@ impl Session {
         };
         let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
         for (fan, wanted) in overrides.iter_mut().zip(&self.config.play.overrides) {
-            let (input, output, scale) = wanted.now(read, &unit);
-            let fitted = |value: f64, low: f64, high: f64| {
-                if value.is_finite() {
-                    value.round().clamp(low, high) as i16
-                } else {
-                    0
-                }
-            };
-            let offset = |value: f64| {
-                fitted(
-                    value * 100.0,
-                    -Override::OFFSET_LIMIT * 100.0,
-                    Override::OFFSET_LIMIT * 100.0,
-                )
-            };
-            *fan = Override {
-                input_offset: offset(input),
-                output_offset: offset(output),
-                output_scale: if scale.is_finite() {
-                    fitted(scale * 1000.0, 0.0, Override::SCALE_LIMIT * 1000.0)
-                } else {
-                    Override::NONE.output_scale
-                },
-            };
+            *fan = as_sent(wanted.now(read, &unit));
         }
         for strip in &mut overrides[FIRST_STRIP_CHANNEL..] {
             *strip = Override {
@@ -471,23 +530,9 @@ impl Session {
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
         if settings.linked
-            && let Some(id) = [
-                &settings.input_source,
-                &settings.output_source,
-                &settings.scale_source,
-            ]
-            .into_iter()
-            .find(|id| !values::can_drive_override(id))
+            && let Some(refused) = drives_no_override(&settings)
         {
-            let automation = id
-                .strip_prefix("host/")
-                .is_some_and(values::of_an_automation);
-            return Outcome::failed(if automation {
-                // i18n: refused when an output action or a hotkey is chosen as a source of a fan's override
-                tr("The reading of an output action or a hotkey cannot drive an override.")
-            } else {
-                tr("A raw output or torque reading cannot drive an override.")
-            });
+            return refused;
         }
         let mut changed = self.config.clone();
         let length = changed
@@ -535,37 +580,11 @@ impl Session {
             .filter(|name| !name.trim().is_empty())
             // i18n: what a fan output is called while it has no name
             .unwrap_or_else(|| trf("Fan {0}", &[&fan.number()]));
-        let kinds = [
-            (tr_static("Input offset"), Unit::Number, 0, 100.0, 0.0),
-            (tr_static("Output offset"), Unit::Percent, 0, 100.0, 0.0),
-            (tr_static("Output scale"), Unit::Number, 2, 2.0, 1.0),
-        ];
         let mut inputs = self.config.play.inputs.clone();
-        for (part, (title, unit, decimals, maximum, startup)) in kinds.into_iter().enumerate() {
-            if !parts[part] {
-                continue;
-            }
+        for (part, _) in parts.iter().enumerate().filter(|(_, wanted)| **wanted) {
             let id = FanOverride::input_id(number, part);
             if !inputs.iter().any(|input| input.id == id) {
-                let name = format!("OCTO.{fan_name}.{title}");
-                inputs.push(InputValue {
-                    id,
-                    name: name.clone(),
-                    active: true,
-                    unit,
-                    decimals,
-                    minimum: 0.0,
-                    maximum,
-                    startup,
-                    restore: false,
-                    controls: vec![InputControl {
-                        name,
-                        icon: "fan".to_string(),
-                        tray: true,
-                        ..InputControl::slider()
-                    }],
-                    icon: "fan".to_string(),
-                });
+                inputs.push(override_input(id, &format!("OCTO.{fan_name}"), part, "fan"));
             }
         }
         let made = self.set_inputs(inputs);
@@ -592,25 +611,12 @@ impl Session {
         if !inputs.iter().any(|input| input.id == id) {
             // i18n: one of the two LED strips of a device; {0} is 1 or 2
             let strip_name = trf("Strip {0}", &[&number]);
-            let name = format!("OCTO.{strip_name}.{}", tr("Output scale"));
-            inputs.push(InputValue {
-                id: id.clone(),
-                name: name.clone(),
-                active: true,
-                unit: Unit::Number,
-                decimals: 2,
-                minimum: 0.0,
-                maximum: 2.0,
-                startup: 1.0,
-                restore: false,
-                controls: vec![InputControl {
-                    name,
-                    icon: "sun".to_string(),
-                    tray: true,
-                    ..InputControl::slider()
-                }],
-                icon: "sun".to_string(),
-            });
+            inputs.push(override_input(
+                id.clone(),
+                &format!("OCTO.{strip_name}"),
+                2,
+                "sun",
+            ));
         }
         let made = self.set_inputs(inputs);
         if made.reply != [Event::Done] {

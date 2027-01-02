@@ -27,7 +27,6 @@ pub use self::desktop::DesktopPage;
 pub(super) use self::hotkeys::HotkeyDraft;
 pub use self::login::{login_choices, login_folder, own_login_files};
 pub use self::other_devices::device_key;
-pub use self::other_readings::unknown_firmware;
 use super::Controller;
 use crate::icon::Finish;
 

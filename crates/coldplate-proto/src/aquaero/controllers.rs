@@ -1,7 +1,7 @@
 use super::{
     CURVE_LEN, CURVE_POWER_OFFSET, CURVE_START, CURVE_TEMPERATURE_OFFSET, Controls, Group, Model,
     OUTPUT_COUNT, OutputControl, PID_LEN, PID_START, POINT_GAP, PRESET_START,
-    SETTINGS_STRUCTURE_OFFSET, Settings, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    SETTINGS_STRUCTURE_OFFSET, Settings, SettingsError, TARGET_MAX, TARGET_MIN,
 };
 
 pub(super) enum CurveFans {
@@ -42,7 +42,7 @@ impl Settings {
         let expected = all[first];
         let before = select(expected, &controls).ok_or(assignment)?;
         for (index, controller) in all.into_iter().enumerate() {
-            if matches!(controller, Controller::Unknown(_)) {
+            if matches!(controller, Controller::Unknown(id) if !model.knows_controller(id)) {
                 return Err(SettingsError::UnknownAssignment);
             }
             if slots[index] != (controller == expected) {
@@ -204,7 +204,7 @@ impl Settings {
                 _ => None,
             },
         )?;
-        if !TemperatureSource::confirmed(source) {
+        if !model.may_follow(source) {
             return Err(SettingsError::TargetSource);
         }
         let range = TARGET_MIN..=TARGET_MAX;
@@ -227,7 +227,9 @@ impl Settings {
         let fans = controls.outputs.iter().map(|fan| fan.controller);
         for controller in fans.chain(controls.aquabus) {
             match controller {
-                Controller::Unknown(_) => return Err(SettingsError::UnknownAssignment),
+                Controller::Unknown(id) if !model.knows_controller(id) => {
+                    return Err(SettingsError::UnknownAssignment);
+                }
                 Controller::Curve { number, .. } if number == curve => {
                     return Err(SettingsError::SharedCurveAssignment);
                 }
@@ -279,7 +281,7 @@ impl Settings {
                     _ => None,
                 },
             )?;
-        bank.check_source()?;
+        bank.check_source(model)?;
         Ok(bank)
     }
 
@@ -358,15 +360,15 @@ pub struct Curve {
 }
 
 impl Curve {
-    pub fn check_source(&self) -> Result<(), SettingsError> {
-        if !TemperatureSource::confirmed(self.source) {
+    pub fn check_source(&self, model: Model) -> Result<(), SettingsError> {
+        if !model.may_follow(self.source) {
             return Err(SettingsError::CurveSource);
         }
         Ok(())
     }
 
-    pub fn check_fan_curve(&self) -> Result<(), SettingsError> {
-        self.check_source()?;
+    pub fn check_fan_curve(&self, model: Model) -> Result<(), SettingsError> {
+        self.check_source(model)?;
         self.check_shape()
     }
 
@@ -546,11 +548,10 @@ pub fn shared_controllers(controls: &[OutputControl]) -> Vec<Vec<usize>> {
 
 #[cfg(test)]
 mod tests {
-
     use super::super::tests::fan_preset_report;
     use super::super::{
-        Group, MODE_POWER, MODE_PWM, MODE_SPEED, Model, OUTPUT_COUNT, Settings, SettingsError,
-        TemperatureSource,
+        Group, MODE_POWER, MODE_PWM, MODE_SPEED, Model, NO_SOURCE, OUTPUT_COUNT, Settings,
+        SettingsError,
     };
 
     #[test]
@@ -576,8 +577,8 @@ mod tests {
             (0x001, 1013u16),
             (0x21C, 0x5C),
             (0x2F8, 0x5C),
-            (0x21C, 0x7C),
-            (0x2F8, 0x7C),
+            (0x21C, 0x7F),
+            (0x2F8, 0x7F),
             (0x258, 0xFFFF),
             (0x24C, 10_000),
             (0x24E, 1999),
@@ -693,8 +694,8 @@ mod tests {
             (0x001, 1013u16),
             (0x244, 0x5C),
             (0x2F8, 0x5C),
-            (0x244, 0x7C),
-            (0x2F8, 0x7C),
+            (0x244, 0x7F),
+            (0x2F8, 0x7F),
             (0x224, 10_000),
             (0x24E, 1999),
             (0x24E, 10_001),
@@ -774,7 +775,7 @@ mod tests {
                 Err(SettingsError::TargetValue)
             );
         }
-        for source in [0x0Cu16, 0x0F, 0x1A, 0x1B, 0x1C, 0x7FFF, 0xFFFF] {
+        for source in [0x0Cu16, 0x0F, 0x1A, 0x1B, 0x1C, 0x7FFF] {
             let mut altered = bytes.clone();
             altered[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let settings = Settings::from_report(&altered).unwrap();
@@ -787,8 +788,8 @@ mod tests {
             (0x001, 1013u16),
             (0x21C, 0x40),
             (0x2F8, 0x40),
-            (0x21C, 0x7C),
-            (0x2F8, 0x7C),
+            (0x21C, 0x7F),
+            (0x2F8, 0x7F),
             (0x258, 0xFFFF),
             (0x24C, 10_000),
             (0x24E, 1999),
@@ -810,9 +811,9 @@ mod tests {
     #[test]
     fn targets_and_points_on_every_confirmed_source_write_what_a_local_input_writes() {
         let model = Model::Aquaero6;
-        let accepted = (0x00u16..=0x0B).chain(0x10..=0x19);
-        for source in accepted {
-            assert!(TemperatureSource::confirmed(source));
+        let accepted = (0x00u16..=0x0B).chain(0x10..=0x19).chain(0x2C..=0x2F);
+        for source in accepted.chain([NO_SOURCE]) {
+            assert_eq!(model.takes_source(source), source != NO_SOURCE);
             let mut bytes = fan_target_report();
             bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let before = Settings::from_report(&bytes).unwrap();
@@ -840,9 +841,9 @@ mod tests {
         }
         for source in (0x0Cu16..=0x0F)
             .chain(0x1A..=0x1B)
-            .chain([0x1C, 0x7FFF, 0xFFFF])
+            .chain([0x1C, 0x2B, 0x30, 0x7FFF])
         {
-            assert!(!TemperatureSource::confirmed(source));
+            assert!(!model.takes_source(source));
             let mut bytes = fan_target_report();
             bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let settings = Settings::from_report(&bytes).unwrap();
@@ -856,6 +857,21 @@ mod tests {
             assert_eq!(
                 settings.with_fan_point(model, 3, 1, 2, 601),
                 Err(SettingsError::CurveSource)
+            );
+        }
+    }
+
+    #[test]
+    fn amplifier_temperatures_are_sources_on_an_aquaero_6_only() {
+        for source in 0x2Cu16..=0x2F {
+            assert!(!Model::Aquaero5.takes_source(source));
+            let mut bytes = fan_target_report();
+            bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
+            assert_eq!(
+                Settings::from_report(&bytes)
+                    .unwrap()
+                    .with_fan_target(Model::Aquaero5, 3, 1, 3600),
+                Err(SettingsError::TargetSource)
             );
         }
     }
@@ -941,8 +957,8 @@ mod tests {
         for (offset, word) in [
             (0x244, 0x40u16),
             (0x2F8, 0x40),
-            (0x244, 0x7C),
-            (0x2F8, 0x7C),
+            (0x244, 0x7F),
+            (0x2F8, 0x7F),
             (0x224, 10_000),
             (0x24E, 1999),
             (0x24E, 10_001),
@@ -1411,8 +1427,8 @@ mod tests {
         for (offset, word) in [
             (0x244, 0x58u16),
             (0x2F8, 0x58),
-            (0x244, 0x7C),
-            (0x2F8, 0x7C),
+            (0x244, 0x7F),
+            (0x2F8, 0x7F),
             (0x224, 10_000),
             (0x24E, 10_001),
             (0x61C, 0x0C),
@@ -1549,13 +1565,12 @@ mod tests {
             (0x001, 1013u16),
             (0x21C, 0x58),
             (0x2F8, 0x58),
-            (0x2F8, 0x7C),
+            (0x2F8, 0x7F),
             (0x258, 0xFFFF),
             (0x24C, 10_000),
             (0x24E, 10_001),
             (0x61C, 0x0F),
             (0x61C, 0x1A),
-            (0x61C, 0xFFFF),
             (0x61E, 0x7FFF),
             (0x61E, 10_001),
             (0x61E, 0xFFFF),

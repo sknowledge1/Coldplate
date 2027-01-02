@@ -5,7 +5,6 @@ use coldplate_proto::quadro::{CurvePoint, Fan, Setting, Settings};
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::super::{CURRENT_TOP, Controller, fan_controls};
-use super::Edit;
 use crate::{App, ChartData, DeviceView, FanConfig, FanSetup, PlotPoint, chart};
 
 impl Controller {
@@ -38,7 +37,6 @@ impl Controller {
         };
         let app = window.global::<App>();
         if !app.get_can_edit_setup()
-            || app.get_naming()
             || app.get_other_fan() != fan
             || self.quadro.view != Some(DeviceView::Fans)
         {
@@ -66,7 +64,7 @@ impl Controller {
             Ok(after) => edit.after = after,
             Err(problem) => return app.set_setup_error(problem.into()),
         }
-        self.show_setup(&app);
+        self.write_soon(&app);
     }
 
     pub(in crate::controller) fn make_quadro_curve(
@@ -83,7 +81,6 @@ impl Controller {
         };
         let app = window.global::<App>();
         if !app.get_can_edit_setup()
-            || app.get_naming()
             || app.get_other_fan() != fan
             || self.quadro.view != Some(DeviceView::Fans)
         {
@@ -109,22 +106,8 @@ impl Controller {
                 return;
             }
         }
-        self.show_setup(&app);
+        self.write_soon(&app);
     }
-}
-
-pub(super) fn kept_fans(edit: &Edit, now: &Settings) -> Option<Settings> {
-    let changes = edit.before.differences(&edit.after);
-    if edit.before.differences(now).iter().any(|d| {
-        d.setting.controller_output().is_some() || changes.iter().any(|c| c.setting == d.setting)
-    }) {
-        return None;
-    }
-    let mut after = now.clone();
-    for change in changes {
-        after.set(change.setting, change.to).ok()?;
-    }
-    Some(after)
 }
 
 pub(super) fn setup(settings: &Settings, fan: Fan) -> FanSetup {

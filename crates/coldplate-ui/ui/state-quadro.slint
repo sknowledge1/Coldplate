@@ -16,7 +16,6 @@ export struct QuadroLight {
     colour: color,
     lane: int,
     used: bool,
-    removing: bool,
     movable: bool,
     add: int,
     duplicate: string,
@@ -27,6 +26,21 @@ export struct QuadroChange {
     label: string,
     before: string,
     after: string,
+}
+
+export struct QuadroOverriding {
+    known: bool,
+    /// In hundredths.
+    input: int,
+    output: int,
+    /// In thousandths.
+    scale: int,
+}
+
+export struct QuadroOverride {
+    sent: QuadroOverriding,
+    reported: QuadroOverriding,
+    typed: bool,
 }
 
 export struct SensorFeed {

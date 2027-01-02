@@ -446,24 +446,50 @@ fn collect(cli: &Cli) -> ! {
 }
 
 fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
+    if LEAVING.with(slint::Timer::running) {
+        return false;
+    }
     controller.borrow_mut().edit_finished();
-    if !controller.borrow().page_rename_waits() {
+    let started = Instant::now();
+    let gave_up = {
+        let mut controller = controller.borrow_mut();
+        [controller.finish_quadro(), controller.finish_aquaero()]
+    };
+    let waits = move |controller: &Controller| {
+        let within = |seconds| started.elapsed() < Duration::from_secs(seconds);
+        let [quadro, aquaero] = gave_up;
+        controller.page_rename_waits() && within(3)
+            || (!quadro && controller.quadro_change_waits()
+                || !aquaero && controller.aquaero_change_waits())
+                && within(20)
+    };
+    // One line shows at a time, so the next close names what the other device lost.
+    let lost = move |controller: &mut Controller| {
+        let [quadro, aquaero] = gave_up;
+        !quadro && controller.quadro_change_lost() || !aquaero && controller.aquaero_change_lost()
+    };
+    if !waits(&controller.borrow()) {
+        if lost(&mut controller.borrow_mut()) {
+            return false;
+        }
         let _ = slint::quit_event_loop();
         return true;
     }
     let controller = Rc::downgrade(controller);
-    let latest = Instant::now() + Duration::from_secs(3);
     let look = Duration::from_millis(20);
     LEAVING.with(|timer| {
         timer.start(slint::TimerMode::Repeated, look, move || {
             let Some(controller) = controller.upgrade() else {
                 return;
             };
-            if controller.borrow().page_rename_waits() && Instant::now() < latest {
+            if waits(&controller.borrow()) {
                 return;
             }
             LEAVING.with(slint::Timer::stop);
-            if !controller.borrow_mut().page_rename_refused() {
+            let mut controller = controller.borrow_mut();
+            let refused = controller.page_rename_refused();
+            let lost = lost(&mut controller);
+            if !refused && !lost {
                 let _ = slint::quit_event_loop();
             }
         });

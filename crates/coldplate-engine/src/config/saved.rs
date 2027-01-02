@@ -100,7 +100,8 @@ fn an_older_version_keeps_a_copy_of_the_data_sources_of_alerts() {
 
     // What a version that knows less does with these settings.
     let saved = fs::read_to_string(Config::automation_path(&path)).unwrap();
-    let newer = saved.replacen(&format!(": {stamp},"), &format!(": {},", stamp + 1), 1);
+    let unknown = super::SETTINGS_VERSION + 1;
+    let newer = saved.replacen(&format!(": {stamp},"), &format!(": {unknown},"), 1);
     fs::write(Config::automation_path(&path), &newer).unwrap();
     assert!(Config::from_newer(&path));
     config.play.actions.clear();

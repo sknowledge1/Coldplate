@@ -1083,8 +1083,11 @@ impl Service {
         notify.serving(|begin| self.serve(&commands, earlier, begin));
         let handing_over = self.handover.begun.load(Ordering::Acquire);
         self.instances.stop(handing_over);
-        self.aquaero.finish();
-        self.quadros.finish();
+        for (client, event) in self.quadros.finish() {
+            self.write_answered(client, event);
+        }
+        self.quadros.loads_ended(&self.session);
+        self.quadros.let_go(&mut self.session);
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();
@@ -1095,6 +1098,13 @@ impl Service {
         }
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
+        // Its save can take seconds, so the OCTO goes first.
+        for problem in self.aquaero.finish() {
+            self.session.note(&problem);
+        }
+        for (client, event) in self.aquaero.last_answers() {
+            self.hub.reply(client, &[event]);
+        }
         self.storage_updates();
         self.hub.broadcast(&exported);
         self.hub.web.bye();
@@ -1232,6 +1242,13 @@ impl Service {
         self.stop.load(Ordering::Relaxed) || self.session.quit_requested()
     }
 
+    fn quadro_folders(&self) -> crate::quadro::Folders {
+        crate::quadro::Folders {
+            undo: self.session.before_write().to_owned(),
+            profiles: self.session.profiles_folder().to_owned(),
+        }
+    }
+
     fn write_answered(&mut self, client: u64, event: Event) {
         if let Some(message) = self.hub.write_answered(client, &event) {
             self.session.warn(message);
@@ -1275,7 +1292,7 @@ impl Service {
     fn asked(&mut self, asked: Asked, queued: Instant) {
         let request = match asked {
             Asked::Stop(why) => {
-                self.aquaero.invalidate();
+                self.aquaero.stop();
                 let events = self.session.stop_for(why);
                 self.hub.broadcast(&events);
                 return;
@@ -1803,6 +1820,8 @@ impl Service {
                 if self.quadros.feed(&mut self.session) || fed || sent {
                     self.tell_seen();
                 }
+                let held = self.session.quadros_hold(self.quadros.held());
+                self.hub.broadcast(&held);
             }
             Err(error) => self.lose_device(&error),
         }
@@ -1999,6 +2018,7 @@ impl Service {
                 SeenDevice {
                     aquaero: status,
                     aquaero_monitor: monitor,
+                    aquaero_profile: aquaero.and_then(|shown| shown.profile(&found.serial)),
                     aquaero_read_only: monitor.is_some(),
                     aquaero_source: status
                         .map(|_| {
@@ -2198,6 +2218,7 @@ impl Service {
                     self.tell_seen();
                 }
                 if monitoring.quadro && !self.session.monitor().quadro {
+                    self.quadros.let_go(&mut self.session);
                     self.quadros.invalidate();
                 }
                 let done = outcome.reply.contains(&Event::Done);
@@ -2214,7 +2235,7 @@ impl Service {
                     let _ = sender.try_send(line_of(&Event::Failed { message }));
                     return;
                 }
-                self.aquaero.invalidate();
+                self.aquaero.stop();
                 self.session.handle(Request::Quit, None, Instant::now());
                 if self.session.changing_log(client)
                     && let Some(entry) = self.hub.clients.get_mut(&client)
@@ -2251,12 +2272,12 @@ impl Service {
             }
             Command::Sleep(Sleep::Going(lock)) => {
                 self.instances.sleep(lock.as_ref());
-                self.aquaero.invalidate();
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 match self.session.going_to_sleep(port) {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.aquaero.invalidate();
                 self.forget_devices();
                 self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
@@ -2383,6 +2404,13 @@ impl Service {
         for (client, event) in self.quadros.settings_answers() {
             self.write_answered(client, event);
         }
+        let folders = self.quadro_folders();
+        let session = &mut self.session;
+        let before = session.profile_status();
+        let mut changed = self.quadros.profiles_loaded(session, &folders, now);
+        self.quadros.load_profiles(session, &folders, now);
+        changed.extend(session.profile_news(before));
+        self.hub.broadcast(&changed);
         for (client, event) in self
             .highflow
             .answers()

@@ -10,6 +10,8 @@ impl Service {
                 request,
                 Request::SetLeakshieldFeed { .. }
                     | Request::SetQuadroFeeds { .. }
+                    | Request::SetQuadroOverride { .. }
+                    | Request::LinkQuadroOverride { .. }
                     | Request::SetAquaeroFeeds { .. }
                     | Request::SetAquaeroName { .. }
             ) {
@@ -55,7 +57,11 @@ impl Service {
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
             | Request::SetAquaeroStart { .. }
-            | Request::SetAquaeroSource { .. } => {
+            | Request::SetAquaeroSource { .. }
+            | Request::ApplyAquaeroSettings { .. }
+            | Request::SaveAquaeroProfile { .. }
+            | Request::LoadAquaeroProfile { .. }
+            | Request::SetAquaeroClock { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };
@@ -209,9 +215,19 @@ impl Service {
             Request::ReadQuadroSettings { .. }
             | Request::ApplyQuadroSettings { .. }
             | Request::ReadQuadroNames { .. }
-            | Request::ApplyQuadroNames { .. } => Some(if self.session.monitor().quadro {
-                self.quadros
-                    .settings(request, client, self.session.before_write())
+            | Request::ApplyQuadroNames { .. }
+            | Request::ReadQuadroProfiles { .. }
+            | Request::KeepQuadroProfile { .. }
+            | Request::SwitchQuadroProfile { .. }
+            | Request::SetQuadroLed { .. } => Some(if self.session.monitor().quadro {
+                let folders = self.quadro_folders();
+                let result = self.quadros.settings(request, client, &folders);
+                if let (Request::SwitchQuadroProfile { serial, .. }, Ok(())) = (request, &result) {
+                    let before = self.session.profile_status();
+                    self.session.quadro_profile_chosen(serial);
+                    self.hub.broadcast(&self.session.profile_news(before));
+                }
+                result
             } else {
                 Err(crate::quadro::off())
             }),
@@ -256,7 +272,10 @@ impl Service {
             after,
         } = request
             && after.iter().any(|slot| !before.contains(slot))
-            && self.quadros.target(&target.serial).as_ref() != Some(target)
+            && !self
+                .quadros
+                .target(&target.serial)
+                .is_some_and(|now| now.same_device(target))
         {
             self.hub.reply(
                 client,
@@ -264,6 +283,14 @@ impl Service {
                     message: tr("Wait for live readings from this QUADRO and try again."),
                 }],
             );
+            return true;
+        }
+        if let Request::SetQuadroOverride { serial, .. }
+        | Request::LinkQuadroOverride { serial, .. } = request
+            && self.quadros.target(serial).is_none()
+        {
+            let message = tr("Wait for live readings from this QUADRO and try again.");
+            self.hub.reply(client, &[Event::Failed { message }]);
             return true;
         }
         if let Request::SetAquaeroFeeds {

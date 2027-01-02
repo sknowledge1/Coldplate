@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::play::is_id;
+use coldplate_ipc::play::{is_id, quadro_of};
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
@@ -45,6 +45,7 @@ mod loops;
 pub(crate) mod older_window;
 mod overrides;
 mod profiles;
+pub mod quadro_overrides;
 mod recovery;
 mod remote;
 mod removal;
@@ -177,6 +178,8 @@ pub struct Session {
         coldplate_ipc::quadro::Target,
         coldplate_proto::quadro::SoftwareValues,
     )>,
+    quadro_override_packets: BTreeMap<String, coldplate_proto::quadro::Overrides>,
+    quadros_held: BTreeMap<String, quadro_overrides::Held>,
     device: Option<Device>,
     octo_changed: Option<Instant>,
     octo_connection: u64,
@@ -505,6 +508,8 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
+            quadro_override_packets: BTreeMap::new(),
+            quadros_held: BTreeMap::new(),
             aquaero_packets: Vec::new(),
             runtime: start.runtime,
             output_last: Vec::new(),
@@ -1086,15 +1091,25 @@ impl Session {
         }
     }
 
-    fn profile_status(&self) -> GlobalProfileStatus {
+    pub(crate) fn profile_status(&self) -> GlobalProfileStatus {
         let disabled = !self.config.service.running().profiles;
+        let mut waiting = self.pending_profiles.iter();
         GlobalProfileStatus {
             choosing: !disabled
                 && self.active_profile == 0
                 && (self.start_profile.is_some() || self.config.play.profiles.automatic),
-            waiting_for_octo: !self.pending_profiles.is_empty(),
+            waiting_for_octo: waiting.clone().any(|target| quadro_of(target).is_none()),
+            waiting_for_quadro: self.config.service.monitor.quadro
+                && waiting.any(|target| quadro_of(target).is_some()),
             disabled,
         }
+    }
+
+    /// What the windows hear when a QUADRO's load no longer waits.
+    pub(crate) fn profile_news(&self, before: GlobalProfileStatus) -> Vec<Event> {
+        let mut events = Vec::new();
+        self.tell_profile_status(before, &mut events);
+        events
     }
 
     fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
@@ -1497,7 +1512,7 @@ impl Session {
             Deed::DeviceProfile { profile, serial } => {
                 !for_hotkey
                     && (1..=PROFILE_COUNT).contains(profile)
-                    && (serial.is_empty() || is_id(serial))
+                    && (serial.is_empty() || is_id(serial) || quadro_of(serial).is_some())
             }
             Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
             Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
@@ -1649,6 +1664,7 @@ impl Session {
                 devices: self.seen.clone(),
             },
         ];
+        events.extend(self.quadro_overrides_events());
         events.extend(self.device_events());
         if !self.history.is_empty() {
             events.push(Event::History {

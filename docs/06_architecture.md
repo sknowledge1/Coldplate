@@ -124,7 +124,7 @@ such as a container's own `/dev`.
   is refused without `confirmed`. Imports, restores and
   profile loads have own checks.
 - **Imports.** Refuse wrong formats, missing data and bad checksums. Another
-  serial or firmware only warns. Count a curve
+  serial only warns. Count a curve
   without minimum hold as zero at startup. Write settings, then names once,
   keeping slot 25 and unknown bytes. Read back each write.
 - **Copies.** Before each write the service copies the old report to
@@ -146,13 +146,13 @@ such as a container's own `/dev`.
 
 ### Other controllers
 
-A review belongs to one client and one fresh report. Check identity and that
-report under the device lock. Keep the original bytes. Verify before saving.
-Never replay a write on reconnect. Offer undo only if firmware and the whole
-report match and the change reverses exactly. A synced
-`.pending` pair precedes the write, verification promotes it. After a write a
-save goes on without its window. LEAKSHIELD is only fed: nothing persists.
-Each [device page](devices) has its own rules.
+A review belongs to one client and one fresh report. Check both under the device
+lock. Keep the original bytes, verify before saving. Never replay a write on
+reconnect. Offer undo only if firmware and whole report match and the change
+reverses exactly. A synced `.pending` pair precedes the write, verification
+promotes it. A save goes on without its window. An aquaero saves 4 s after its
+last write, sooner on stop. LEAKSHIELD is only fed: nothing persists. See each
+[device page](devices).
 
 ## The device is watched for restarts
 

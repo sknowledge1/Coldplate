@@ -45,7 +45,6 @@ use coldplate_i18n::trf;
 use coldplate_ipc::{APP_ID, package};
 use coldplate_proto::aquaero::USB_PRODUCT_ID as AQUAERO;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
-use coldplate_proto::versions;
 
 use crate::before_write::{
     Keep, aquabus_address_warning, aquaero_for_quadro_present, keep_before_write,
@@ -711,12 +710,6 @@ fn only_reads(look: &package::Look) -> String {
         "Coldplate is set to use the {0}, so coldplatectl from this {1} only reads. Make changes with the {0}'s: {2}",
         &[&chosen.name(), &look.own.name(), &tool],
     )
-}
-
-fn firmware_note(known: &versions::Known, firmware: u16) -> String {
-    known
-        .note(firmware)
-        .map_or_else(String::new, |note| format!(" {note}"))
 }
 
 fn print(text: &str) -> CommandResult {

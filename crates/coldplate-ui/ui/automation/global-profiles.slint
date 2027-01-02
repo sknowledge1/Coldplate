@@ -402,8 +402,8 @@ export component GlobalProfilesPage inherits Rectangle {
                 }
                 menu := EntryMenu {
                     label: Play.profiles[Play.selected-profile].name;
-                    // i18n: entries of the menu of a global profile; "Select Profile" makes it the active one
                     entries: root.removable
+                        // i18n: entries of the menu of a global profile; "Select Profile" makes it the active one
                         ? [@tr("Change Name"), @tr("Change Icon"), @tr("Change Colour"), @tr("Select Profile"), @tr("Delete Profile")]
                         : [@tr("Change Name"), @tr("Change Icon"), @tr("Change Colour"), @tr("Select Profile")];
                     off: Play.profiles-automatic ? 3 : -1;

@@ -5,14 +5,14 @@ use clap::Subcommand;
 use coldplate_device::aquaero::{Aquaero, Error as DeviceError, status_interface, unique_status};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::{tr, trf, trn};
-use coldplate_ipc::aquaero::{software_state_name, source_name};
+use coldplate_ipc::aquaero::{led_controller_name, software_state_name, source_name};
 use coldplate_proto::aquaero::{
-    self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, OUTPUT_COUNT,
+    self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, Model, OUTPUT_COUNT,
     OutputControl, Readings, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions;
 
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, listen, print};
+use crate::{CommandResult, STATUS_TIMEOUT, listen, print};
 
 #[derive(clap::Args)]
 pub struct Reader {
@@ -189,11 +189,12 @@ fn get(serial: Option<&str>) -> CommandResult {
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
-    match status
+    let status = status
         .as_deref()
         .ok_or(DeviceError::NoStatus)
-        .and_then(|report| Status::from_report(report).map_err(DeviceError::from))
-    {
+        .and_then(|report| Status::from_report(report).map_err(DeviceError::from));
+    let model = status.as_ref().ok().and_then(Status::model);
+    match status {
         Ok(status) => writeln!(text, "{}", model_line(&status))?,
         Err(error) => writeln!(text, "{}", status_unread(&error))?,
     }
@@ -202,7 +203,7 @@ fn get(serial: Option<&str>) -> CommandResult {
         writeln!(text, "{}", output_line(&settings, index))?;
         if let Some(controls) = &controls {
             let control = &controls[index];
-            writeln!(text, "  {}", control_line(control))?;
+            writeln!(text, "  {}", control_line(control, model))?;
             let flags = settings.flags(index).unwrap_or_default();
             let boost = if flags & FLAG_START_BOOST != 0 {
                 trf(
@@ -300,11 +301,18 @@ fn slot_outputs(slots: &[usize]) -> String {
     }
 }
 
+fn led_controller(model: Option<Model>, id: u16) -> Option<String> {
+    (model == Some(Model::Aquaero6))
+        .then(|| led_controller_name(id))
+        .flatten()
+}
+
 fn controller_name(controller: Controller) -> Option<String> {
     match controller {
         Controller::Pid { number, .. } => Some(trf("PID {0}", &[&number])),
         Controller::TwoPoint { number, .. } => Some(trf("Two-point {0}", &[&number])),
         Controller::Curve { number, .. } => Some(trf("Curve {0}", &[&number])),
+        Controller::Unknown(id) => led_controller_name(id),
         _ => None,
     }
 }
@@ -313,8 +321,12 @@ fn controllers(serial: Option<&str>) -> CommandResult {
     let Reports {
         device,
         settings: report,
+        status,
         ..
     } = open(Access(serial))?;
+    let model = status
+        .and_then(|report| Status::from_report(&report).ok())
+        .and_then(|status| status.model());
     let settings = Settings::from_report(&report)?;
     let bank = settings
         .controls()
@@ -339,7 +351,8 @@ fn controllers(serial: Option<&str>) -> CommandResult {
     for (i, controller) in bank.aquabus.iter().enumerate() {
         let status = match controller {
             Controller::None => tr("Unassigned (0xffff)"),
-            Controller::Unknown(id) => trf("Unknown controller ({0})", &[&format!("{id:#06x}")]),
+            Controller::Unknown(id) => led_controller(model, *id)
+                .unwrap_or_else(|| trf("Unknown controller ({0})", &[&format!("{id:#06x}")])),
             _ => continue,
         };
         let slot = OUTPUT_COUNT + i + 1;
@@ -396,10 +409,10 @@ fn controllers(serial: Option<&str>) -> CommandResult {
         writeln!(text, "{name:<9}  {:>8}  {outputs}", power(raw))?;
     }
     text.push('\n');
-    let users = bank.software_users();
+    let users = bank.software_users(model.unwrap_or(Model::Aquaero5));
     for (i, (sensor, reach)) in bank.software.iter().zip(&users).enumerate() {
         let name = trf("Software sensor {0}", &[&(i + 1)]);
-        let state = software_state_name(sensor.state);
+        let state = software_state_name(sensor.state, model);
         let fallback = trf("Fallback {0}", &[&temperature(sensor.fallback)]);
         let timeout = trf("Timeout {0} s", &[&sensor.timeout]);
         writeln!(text, "{name}  {state}  {fallback}  {timeout}")?;
@@ -447,13 +460,9 @@ fn model_line(status: &Status) -> String {
         |model| model.name().to_string(),
     );
     // i18n: printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
-    let line = trf(
+    trf(
         "{0}, firmware {1}, structure version {2}",
         &[&model, &status.firmware, &status.structure],
-    );
-    format!(
-        "{line}{}",
-        firmware_note(&versions::AQUAERO, status.firmware)
     )
 }
 
@@ -650,7 +659,7 @@ fn controller_source(controller: Controller) -> Option<String> {
     })
 }
 
-fn control_line(control: &OutputControl) -> String {
+fn control_line(control: &OutputControl, model: Option<Model>) -> String {
     let percent = |hundredths: u16| f64::from(hundredths) / 100.0;
     let id = format!("{:#06x}", control.id);
     let controller = match control.controller {
@@ -669,8 +678,10 @@ fn control_line(control: &OutputControl) -> String {
         Controller::Curve { number, .. } => trf("curve controller {0} ({1})", &[&number, &id]),
         // i18n: printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
         Controller::None => tr("none: runs at 100 % (reported)"),
-        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
-        Controller::Unknown(_) => trf("unknown id {0}", &[&id]),
+        Controller::Unknown(raw) => led_controller(model, raw).unwrap_or_else(|| {
+            // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
+            trf("unknown id {0}", &[&id])
+        }),
     };
     // i18n: printed by coldplatectl under an aquaero output; {0} and {1} are percentages, {2} the controller, such as "preset 1 (0x005c), set to 38 %"
     trf(

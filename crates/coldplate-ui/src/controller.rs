@@ -106,6 +106,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    QuadroFeeds(String),
     AquaeroSettings(u32),
     D5Settings(u32),
     D5Names(u32),
@@ -976,47 +977,20 @@ impl Controller {
             this.show_channel_history();
         });
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
-        connect!(c, app, on_review_aquaero, |this, output| this
-            .review_aquaero(output));
+        connect!(c, app, on_send_aquaero, |this| this.send_aquaero());
+        connect!(c, app, on_undo_aquaero, |this| this.undo_aquaero());
+        connect!(c, app, on_set_aquaero, |this, name, value| this
+            .set_aquaero(&name, value));
         connect!(
             c,
             app,
-            on_review_aquaero_assignment,
-            |this, output, preset, shared| this.review_aquaero_assignment(output, preset, shared)
+            on_set_aquaero_temperature,
+            |this, name, value, fahrenheit| this.set_aquaero_temperature(&name, value, fahrenheit)
         );
-        connect!(
-            c,
-            app,
-            on_review_aquaero_controller,
-            |this, number, value| this.review_aquaero_controller(number, &value)
-        );
-        connect!(
-            c,
-            app,
-            on_review_aquaero_point,
-            |this, curve, point, temperature, value| this.review_aquaero_point(
-                curve,
-                point,
-                temperature,
-                &value
-            )
-        );
+        connect!(c, app, on_accept_aquaero_file, |this, accepted| this
+            .accept_aquaero_file(accepted));
         connect!(c, app, on_name_aquaero, |this, serial, key, name| this
             .name_aquaero(&serial, &key, &name));
-        connect!(c, app, on_review_aquaero_start, |this, curve, value| this
-            .review_aquaero_start(curve, &value));
-        connect!(c, app, on_review_aquaero_source, |this, curve, source| this
-            .review_aquaero_source(curve, source));
-        connect!(
-            c,
-            app,
-            on_review_aquaero_software,
-            |this, sensor, fallback, timeout| this
-                .review_aquaero_software(sensor, fallback, timeout)
-        );
-        connect!(c, app, on_apply_aquaero, |this, fan_only, slots_checked| {
-            this.apply_aquaero(fan_only, slots_checked)
-        });
         connect!(c, app, on_follow_aquaero, |this, serial| this
             .choose_aquaero(&serial));
         connect!(c, app, on_read_d5, |this| this.read_d5());
@@ -1107,6 +1081,14 @@ impl Controller {
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_leak_feed, |this, field, value| this
             .edit_leak_feed(&field, value));
+        connect!(c, app, on_open_quadro_override, |this, channel, links| this
+            .open_quadro_override(channel, links));
+        connect!(
+            c,
+            app,
+            on_set_quadro_override_setting,
+            |this, key, value| this.set_quadro_override_setting(&key, &value)
+        );
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_edit_aquaero_feed, |this, field, value| this
@@ -1115,8 +1097,6 @@ impl Controller {
             .apply_aquaero_feed());
         connect!(c, app, on_remove_missing_feed, |this, row, session| this
             .remove_missing_feed(row, session));
-        connect!(c, app, on_apply_quadro_feed, |this| this
-            .apply_quadro_feed());
         connect!(c, app, on_add_linux_page, |this, identity, prefix| {
             this.add_linux_page(&identity, &prefix)
         });
@@ -1156,13 +1136,12 @@ impl Controller {
         );
         connect!(c, app, on_edit_quadro_address, |this, address| this
             .edit_quadro_address(address));
-        connect!(c, app, on_apply_quadro_address, |this, review| this
-            .apply_setup(false, Some(review)));
         connect!(c, app, on_open_setup_copy, |this| this.open_setup_copy());
         connect!(c, app, on_restore_setup, |this, undo| this
             .restore_setup(undo));
-        connect!(c, app, on_apply_setup, |this, allow_low| this
-            .apply_setup(allow_low, None));
+        connect!(c, app, on_apply_setup, |this| this.apply_setup());
+        connect!(c, app, on_restore_setup_copy, |this| this
+            .restore_setup_copy());
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
         app.on_setup_point_with(quadro::point_with);
@@ -1386,42 +1365,7 @@ impl Controller {
             window.global::<App>().set_can_name_quadro(false);
             self.leak = None;
             window.global::<App>().set_can_read_aquaero(false);
-            window.global::<App>().set_can_edit_aquaero(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_assignment(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_shared_assignment(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_controller(false);
-            window.global::<App>().set_can_edit_aquaero_software(false);
-            window.global::<App>().set_can_edit_aquaero_start(false);
-            window.global::<App>().set_can_move_aquaero_fan(false);
-            window.global::<App>().set_can_edit_aquaero_source(false);
             window.global::<App>().set_can_name_aquaero(false);
-            window.global::<App>().set_can_edit_aquaero_preset(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_shared_preset(false);
-            window.global::<App>().set_can_edit_aquaero_target(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_shared_target(false);
-            window.global::<App>().set_can_edit_aquaero_point(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_shared_point(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_last_temperature(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_first_point(false);
-            window
-                .global::<App>()
-                .set_can_edit_aquaero_point_temperature(false);
             window.global::<App>().set_can_follow_aquaero(false);
             window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
@@ -1461,7 +1405,7 @@ impl Controller {
             window.global::<App>().set_can_name_flow(false);
             window.global::<App>().set_can_check_volume(false);
         }
-        if let Some(message) = self.quadro.disconnected() {
+        if let Some(message) = self.quadro.disconnected(self.typed_name()) {
             self.problem(&message);
         }
         self.clear_quadro();
@@ -1683,7 +1627,14 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
-            Event::QuadroWritten { serial, query } => self.quadro_written(&serial, query),
+            Event::QuadroProfiles { .. } => {}
+            Event::QuadroOverrides {
+                serial,
+                overrides,
+                sent,
+                reported,
+            } => self.quadro_overrides_arrived(serial, overrides, sent, reported),
+            Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
                 self.flow_written(&serial, query);
@@ -1798,6 +1749,7 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    self.quadro.overrides.known = protocol >= coldplate_ipc::QUADRO_OVERRIDES_SINCE;
                     window
                         .global::<App>()
                         .set_can_feed_aquaero(protocol >= coldplate_ipc::AQUAERO_FEEDS_SINCE);
@@ -1809,64 +1761,7 @@ impl Controller {
                         .set_can_read_aquaero(protocol >= coldplate_ipc::AQUAERO_SETTINGS_SINCE);
                     window
                         .global::<App>()
-                        .set_can_edit_aquaero(protocol >= coldplate_ipc::AQUAERO_MODE_SINCE);
-                    window.global::<App>().set_can_edit_aquaero_assignment(
-                        protocol >= coldplate_ipc::AQUAERO_ASSIGNMENT_SINCE,
-                    );
-                    window
-                        .global::<App>()
-                        .set_can_edit_aquaero_shared_assignment(
-                            protocol >= coldplate_ipc::AQUAERO_SHARED_ASSIGNMENT_SINCE,
-                        );
-                    window.global::<App>().set_can_edit_aquaero_controller(
-                        protocol >= coldplate_ipc::AQUAERO_CONTROLLER_SINCE,
-                    );
-                    window
-                        .global::<App>()
-                        .set_can_edit_aquaero_point(protocol >= coldplate_ipc::AQUAERO_POINT_SINCE);
-                    window
-                        .global::<App>()
-                        .set_can_edit_aquaero_point_temperature(
-                            protocol >= coldplate_ipc::AQUAERO_POINT_TEMPERATURE_SINCE,
-                        );
-                    window.global::<App>().set_can_edit_aquaero_shared_point(
-                        protocol >= coldplate_ipc::AQUAERO_SHARED_POINT_SINCE,
-                    );
-                    window
-                        .global::<App>()
-                        .set_can_edit_aquaero_last_temperature(
-                            protocol >= coldplate_ipc::AQUAERO_LAST_TEMPERATURE_SINCE,
-                        );
-                    window.global::<App>().set_can_edit_aquaero_first_point(
-                        protocol >= coldplate_ipc::AQUAERO_FIRST_POINT_SINCE,
-                    );
-                    window.global::<App>().set_can_edit_aquaero_target(
-                        protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
-                    );
-                    window.global::<App>().set_can_edit_aquaero_shared_target(
-                        protocol >= coldplate_ipc::AQUAERO_SHARED_TARGET_SINCE,
-                    );
-                    window.global::<App>().set_can_edit_aquaero_software(
-                        protocol >= coldplate_ipc::AQUAERO_SOFTWARE_SINCE,
-                    );
-                    window
-                        .global::<App>()
-                        .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
-                    window.global::<App>().set_can_move_aquaero_fan(
-                        protocol >= coldplate_ipc::AQUAERO_FAN_MOVE_SINCE,
-                    );
-                    window.global::<App>().set_can_edit_aquaero_source(
-                        protocol >= coldplate_ipc::AQUAERO_SOURCE_SINCE,
-                    );
-                    window
-                        .global::<App>()
                         .set_can_name_aquaero(aquaero::own_names::offered(protocol));
-                    window.global::<App>().set_can_edit_aquaero_preset(
-                        protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,
-                    );
-                    window.global::<App>().set_can_edit_aquaero_shared_preset(
-                        protocol >= coldplate_ipc::AQUAERO_SHARED_PRESET_SINCE,
-                    );
                     window
                         .global::<App>()
                         .set_can_follow_aquaero(protocol >= coldplate_ipc::AQUAERO_FOLLOW_SINCE);
@@ -2121,7 +2016,7 @@ impl Controller {
                 scaling,
                 units,
             } => {
-                self.quadro.set_feeds(quadros);
+                self.quadro_feeds_changed(quadros);
                 self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
@@ -2243,6 +2138,11 @@ impl Controller {
                 self.ask_about_alarms(alarms::AlarmWait::Forget(alarms), &risks.join("\n"));
             }
             Event::OctoRemoval { removal } => self.ask_to_remove(&removal),
+            Event::DeviceSaved { result, .. } => {
+                if let Err(message) = result {
+                    self.problem(&message);
+                }
+            }
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),
         }
@@ -2395,6 +2295,11 @@ impl Controller {
             Some(Awaiting::Quadro(query)) => {
                 if let Some(message) = failure {
                     self.quadro_failed(query, message);
+                }
+            }
+            Some(Awaiting::QuadroFeeds(serial)) => {
+                if failure.is_some() {
+                    self.quadro_feeds_refused(&serial);
                 }
             }
             Some(Awaiting::NameCopy) => {
@@ -3025,12 +2930,6 @@ impl Controller {
         };
         octo.set_serial(device.serial.as_str().into());
         octo.set_firmware(device.firmware.to_string().into());
-        let known = &coldplate_proto::versions::OCTO;
-        octo.set_firmware_tested(if known.knows(device.firmware) {
-            "".into()
-        } else {
-            known.tested_text().into()
-        });
         octo.set_hardware(device.hardware.to_string().into());
 
         let fans: Vec<FanConfig> = Fan::all()

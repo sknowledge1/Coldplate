@@ -618,13 +618,6 @@ impl Session {
                 &[&from, &to],
             ));
         }
-        if kept_firmware != Some(status.firmware) && !versions::OCTO.knows(status.firmware) {
-            // i18n: a line of the event log; {0} lists firmware version numbers such as "1021", {1} is a firmware version number
-            self.events.note(&trf(
-                "Coldplate was tested on firmware {0}; this OCTO runs {1}. Its settings layout was checked and fits.",
-                &[&versions::OCTO.tested_text(), &status.firmware],
-            ));
-        }
         if (seen.restarted || seen.other_settings) && !self.state.holds_settings() {
             events.extend(self.compare_with_last(seen, before, status, port, now));
             self.unchecked_starts.remove(&serial);
