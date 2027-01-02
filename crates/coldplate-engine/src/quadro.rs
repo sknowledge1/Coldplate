@@ -799,10 +799,7 @@ impl Watch {
             let name = Source::quadro(serial).name;
             session.note(&match reader.send_overrides(released) {
                 // i18n: a line of the event log; {0} is a QUADRO
-                Ok(()) => trf(
-                    "Released the linked overrides that slowed fans of {0}",
-                    &[&name],
-                ),
+                Ok(()) => trf("Sent a release of linked overrides to {0}", &[&name]),
                 // i18n: a line of the event log; {0} is a QUADRO, {1} says what went wrong
                 Err(error) => trf(
                     "Linked overrides may still slow fans of {0}. Releasing them failed: {1}",
