@@ -451,14 +451,25 @@ fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
     }
     controller.borrow_mut().edit_finished();
     let started = Instant::now();
-    let gave_up = controller.borrow_mut().finish_quadro();
+    let gave_up = {
+        let mut controller = controller.borrow_mut();
+        [controller.finish_quadro(), controller.finish_aquaero()]
+    };
     let waits = move |controller: &Controller| {
         let within = |seconds| started.elapsed() < Duration::from_secs(seconds);
+        let [quadro, aquaero] = gave_up;
         controller.page_rename_waits() && within(3)
-            || !gave_up && controller.quadro_change_waits() && within(20)
+            || (!quadro && controller.quadro_change_waits()
+                || !aquaero && controller.aquaero_change_waits())
+                && within(20)
+    };
+    // One line shows at a time, so the next close names what the other device lost.
+    let lost = move |controller: &mut Controller| {
+        let [quadro, aquaero] = gave_up;
+        !quadro && controller.quadro_change_lost() || !aquaero && controller.aquaero_change_lost()
     };
     if !waits(&controller.borrow()) {
-        if !gave_up && controller.borrow_mut().quadro_change_lost() {
+        if lost(&mut controller.borrow_mut()) {
             return false;
         }
         let _ = slint::quit_event_loop();
@@ -477,7 +488,7 @@ fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
             LEAVING.with(slint::Timer::stop);
             let mut controller = controller.borrow_mut();
             let refused = controller.page_rename_refused();
-            let lost = !gave_up && controller.quadro_change_lost();
+            let lost = lost(&mut controller);
             if !refused && !lost {
                 let _ = slint::quit_event_loop();
             }

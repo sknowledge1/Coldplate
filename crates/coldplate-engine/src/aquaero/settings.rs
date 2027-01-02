@@ -14,7 +14,7 @@ use coldplate_proto::aquaero::{
     described_length,
 };
 
-use super::saves::{Unsaved, save_then_load};
+use super::saves::{Unsaved, end_step, save_then_load};
 use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, open, selected};
 use crate::reviews::Operation;
 
@@ -323,14 +323,21 @@ impl Watch {
             let mut device = open(node, wrote)?;
             check()?;
             // The undo belongs to the profile that was active before.
-            if access == Access::Primary
-                && switched.load(Ordering::Acquire)
-                && edits::forget_changes(&folder).is_ok()
-            {
-                switched.store(false, Ordering::Release);
+            if access == Access::Primary && switched.load(Ordering::Acquire) {
+                match &mut unsaved {
+                    Some(unsaved) => end_step(unsaved),
+                    None => end_step(&mut kept.hold()),
+                }
+                if edits::forget_changes(&folder).is_ok() {
+                    switched.store(false, Ordering::Release);
+                }
             }
-            let ready = |input: Option<usize>, sent| {
-                let sources = check()?.sources();
+            let ready = |input: Option<usize>, sent: bool| {
+                let live = check()?;
+                if !sent && live.profile.checked_add(1) != profile {
+                    return Err(changed());
+                }
+                let sources = live.sources();
                 if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                     return Err(SettingsError::TargetMissing.to_string());
                 }

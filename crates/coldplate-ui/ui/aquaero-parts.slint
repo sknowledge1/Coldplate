@@ -1,5 +1,6 @@
 import { App, AquaeroController, AquaeroCurve, AquaeroInUse, ChartData, FanReadings } from "state.slint";
 import { AreaChart, KeyFocus, SelectableText } from "widgets.slint";
+import { DeviceStatus } from "workflow-actions.slint";
 import { Theme } from "theme.slint";
 
 export global AquaeroDraft {
@@ -11,8 +12,29 @@ export global AquaeroDraft {
     changed changed => { root.stopped = false; }
     public function free() -> bool {
         root.stopped = root.changed;
-        if root.changed && App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
         return !root.changed;
+    }
+}
+
+/// How the changes on the aquaero pages fare. It stays in sight at the bottom.
+export component AquaeroBar inherits Rectangle {
+    property <string> problem: App.aquaero-setup.problem != "" ? App.aquaero-setup.problem : App.aquaero-setup.hurdle;
+    height: max(44px, status.preferred-height + 16px);
+    background: Theme.panel-header;
+    status := DeviceStatus {
+        padding-left: Theme.page-margin + 15px;
+        padding-right: Theme.page-margin + 15px;
+        text: root.problem != "" ? root.problem :
+            App.aquaero-setup.saving ? @tr("Saving…") :
+            App.aquaero-setup.applied ? @tr("Changes applied. Check the fan outputs.") :
+            App.aquaero-setup.editable ? @tr("Changes are written to the aquaero by themselves. After a change on the aquaero itself, read the settings again.") :
+            @tr("After a change on the aquaero itself, read the settings again.");
+        problem: root.problem != "";
+        previous: App.aquaero-setup.can-undo;
+        can-read: true;
+        read-enabled: !App.aquaero-setup.saving && !App.aquaero-setup.reading;
+        restore => { App.undo-aquaero(); }
+        read-again => { App.read-aquaero(); }
     }
 }
 
@@ -96,9 +118,12 @@ export component ControllerRow inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
         clicked => { root.choose(); }
     }
-    KeyFocus {
+    keys := KeyFocus {
         activate => { root.choose(); }
     }
 }
@@ -307,28 +332,20 @@ export component CurveCard inherits Rectangle {
         }
     }
     touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
         clicked => { root.choose(); }
     }
-    KeyFocus {
+    keys := KeyFocus {
         activate => { root.choose(); }
     }
-}
-
-component StartLine inherits Rectangle {
-    in property <string> label;
-    in property <brush> colour: Theme.line2;
-    width: 2px;
-    background: root.colour;
-    accessible-role: image;
-    accessible-label: root.label;
 }
 
 export component CurveChart inherits Rectangle {
     in property <AquaeroCurve> curve;
     in property <int> selected-point;
     in property <bool> editable;
-    in property <bool> reviewing;
-    in property <float> proposed-start: -1;
     callback choose(point: int);
     height: 222px;
     plot := Rectangle {
@@ -360,9 +377,12 @@ export component CurveChart inherits Rectangle {
             made-width: self.data.width;
             made-height: self.data.height;
         }
-        if root.curve.start-position >= 0: StartLine {
+        if root.curve.start-position >= 0: Rectangle {
             x: root.curve.start-position * parent.width - 1px;
-            label: @tr("Start at {}", root.curve.start);
+            width: 2px;
+            background: Theme.line2;
+            accessible-role: image;
+            accessible-label: @tr("Start at {}", root.curve.start);
         }
         if root.curve.start-position >= 0: Text {
             property <length> line: root.curve.start-position * parent.width;
@@ -373,11 +393,6 @@ export component CurveChart inherits Rectangle {
             font-size: 9px;
             color: Theme.text;
             transform-rotation: -90deg;
-        }
-        if root.proposed-start >= 0: StartLine {
-            x: root.proposed-start * parent.width - 1px;
-            label: @tr("Proposed start temperature");
-            colour: Theme.warning;
         }
         for point[i] in root.curve.points: Rectangle {
             x: point.x * parent.width - self.width / 2;
@@ -400,22 +415,10 @@ export component CurveChart inherits Rectangle {
                     ? 10px : Math.min(10px, (root.curve.points[i + 1].x - point.x) * plot.width / 2);
                 x: 10px - self.left;
                 width: self.left + self.right;
-                enabled: !root.reviewing && root.editable;
+                enabled: root.editable;
                 mouse-cursor: self.enabled ? pointer : default;
                 clicked => { root.choose(i + 1); }
             }
-        }
-        if root.reviewing && root.selected-point > 0: Rectangle {
-            x: (App.aquaero-setup.review-temperature ? App.aquaero-setup.review-position
-                : root.curve.points[root.selected-point - 1].x) * parent.width - self.width / 2;
-            y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
-            width: 8px;
-            height: 8px;
-            background: Theme.warning;
-            border-width: 1px;
-            border-color: Theme.text;
-            accessible-role: image;
-            accessible-label: App.aquaero-setup.review-temperature ? @tr("Proposed temperature") : @tr("Proposed output");
         }
         Text {
             x: parent.width - self.width / 2;

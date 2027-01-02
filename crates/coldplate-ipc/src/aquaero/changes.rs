@@ -12,7 +12,7 @@ pub const GATHER: Duration = Duration::from_secs(1);
 /// page starts with an empty one.
 #[derive(Debug, Default)]
 pub struct Outbox {
-    waiting: BTreeMap<String, i32>,
+    waiting: BTreeMap<String, (Setting, i32)>,
     changed: Option<Instant>,
     sent: Option<u32>,
 }
@@ -20,8 +20,35 @@ pub struct Outbox {
 impl Outbox {
     /// A later value for the same setting replaces the earlier one.
     pub fn set(&mut self, setting: Setting, value: i32, now: Instant) {
-        self.waiting.insert(setting.to_string(), value);
+        self.waiting.insert(setting.to_string(), (setting, value));
         self.changed = Some(now);
+    }
+
+    /// For a value that is back at what the aquaero has once the request under way is answered.
+    pub fn unset(&mut self, setting: Setting) {
+        self.waiting.remove(&setting.to_string());
+        if self.waiting.is_empty() {
+            self.changed = None;
+        }
+    }
+
+    /// Whether there was anything to take back that no request holds yet.
+    pub fn take_back(&mut self) -> bool {
+        self.changed = None;
+        !std::mem::take(&mut self.waiting).is_empty()
+    }
+
+    /// What no request holds yet.
+    pub fn waiting(&self) -> impl Iterator<Item = (Setting, i32)> {
+        self.waiting.values().copied()
+    }
+
+    pub fn is_sent(&self) -> bool {
+        self.sent.is_some()
+    }
+
+    pub fn asks(&self, query: u32) -> bool {
+        self.sent == Some(query)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -48,7 +75,7 @@ impl Outbox {
             query,
             changes: std::mem::take(&mut self.waiting)
                 .into_iter()
-                .map(|(name, value)| SettingChange { name, value })
+                .map(|(name, (_, value))| SettingChange { name, value })
                 .collect(),
         })
     }
@@ -109,6 +136,27 @@ mod tests {
         assert!(!outbox.is_empty());
         assert!(outbox.answered(3, true));
         assert!(outbox.is_empty());
+    }
+
+    #[test]
+    fn a_value_set_back_and_one_taken_back_are_not_sent() {
+        let now = Instant::now();
+        let mut outbox = Outbox::default();
+        outbox.set(setting("preset1.power"), 4000, now);
+        outbox.set(setting("preset2.power"), 4000, now);
+        outbox.unset(setting("preset1.power"));
+        let left: Vec<_> = outbox.waiting().collect();
+        assert_eq!(left, [(setting("preset2.power"), 4000)]);
+        assert!(outbox.due().is_some());
+        outbox.unset(setting("preset2.power"));
+        assert_eq!((outbox.due(), outbox.send("1", 1, 2)), (None, None));
+
+        outbox.set(setting("preset1.power"), 4000, now);
+        assert!(outbox.send("1", 1, 2).is_some());
+        assert!(!outbox.take_back());
+        outbox.set(setting("preset1.power"), 5000, now);
+        assert!(outbox.take_back());
+        assert!(outbox.asks(2) && outbox.answered(2, true) && outbox.is_empty());
     }
 
     #[test]
