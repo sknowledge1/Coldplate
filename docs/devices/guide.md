@@ -165,8 +165,8 @@ old state could hold the relay.
 
 ## RGBpx
 
-- Which effect wins on shared LEDs is unknown. A copy starts on the same LEDs as the original.
+- Which effect wins on shared LEDs is unknown. A copy starts on the same LEDs.
 - On high flow NEXT, save removals before duplicating.
-- Left and Right move an effect one LED, with Shift they change its length.
-- On QUADRO, farbwerk 360 and D5 NEXT an effect Coldplate cannot edit shows the OCTO's name for its code. What its
-  other settings do there is unverified.
+- **Extra control by the data source** comes from older versions.
+- Left and Right move an effect one LED, with Shift they resize it.
+- On QUADRO, farbwerk 360 and D5 NEXT an effect Coldplate cannot edit shows the OCTO's name for its code, unverified.

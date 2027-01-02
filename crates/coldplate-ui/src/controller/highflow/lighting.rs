@@ -4,6 +4,7 @@ use coldplate_ipc::highflow::lighting::{
     copy_into, duplicate, free_controller, local, replacement, validate,
 };
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::rgbpx::by_source_on_highflow;
 use coldplate_proto::highflow::{
     LED_SOURCES, LedController, NameSlot, Names, Setting, Settings, strip_leds,
 };
@@ -106,7 +107,7 @@ fn stored(
         .position(|&(code, _)| code == i32::from(record.source))
         .unwrap_or(0);
     rows.push(picker_row("source", &tr("Data source"), &options, index));
-    follow_rows(record, effect, &mut rows);
+    follow_rows(record, &by_source_on_highflow(effect), &mut rows);
     rows
 }
 
@@ -408,7 +409,12 @@ impl Editor {
                 record.source = code as u16;
                 record.fields()
             }
-            _ => effect_edits(&record, key, raw)?,
+            _ => {
+                let switches = record
+                    .known_effect()
+                    .map_or_else(Vec::new, by_source_on_highflow);
+                effect_edits(&record, &switches, key, raw)?
+            }
         };
         let mut draft = settings.clone();
         for (field, value) in edits {
