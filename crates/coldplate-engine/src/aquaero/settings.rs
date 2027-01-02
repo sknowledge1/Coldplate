@@ -332,7 +332,7 @@ impl Watch {
                     switched.store(false, Ordering::Release);
                 }
             }
-            let ready = |input: Option<usize>, sent| {
+            let ready = |input: Option<usize>, sent: bool| {
                 let live = check()?;
                 if !sent && live.profile.checked_add(1) != profile {
                     return Err(changed());
