@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, PressArea, SelectableText, Slider, TextField, Toggle, UnitSlider } from "widgets.slint";
+import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, Press, PressArea, SelectableText, Slider, TextField, Toggle, UnitSlider } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
 import { Chips, ClockField, RadioField, TimeField } from "time-field.slint";
@@ -264,39 +264,51 @@ component DecimalField inherits FocusScope {
         root.edited(text);
     }
 
+    // A click elsewhere leaves the field as it is, but takes the arrow keys away.
+    property <bool> released;
+    property <int> pressed: Press.count;
+    changed pressed => { root.released = field.active && !ground.has-hover; }
+
     capture-key-pressed(event) => {
         if !root.enabled || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
             return reject;
         }
         if event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown {
+            if root.released {
+                return reject;
+            }
             root.step(event.text == Key.UpArrow ? "up 1" : event.text == Key.DownArrow ? "down 1" : event.text == Key.PageUp ? "up 10" : "down 10");
             return accept;
         }
+        root.released = false;
         reject
     }
 
-    field := TextField {
-        width: parent.width;
-        end-room: 14px;
-        label: root.label;
+    ground := TouchArea {
         enabled: root.enabled;
-        scope: root.scope;
-        value: root.value;
-        edited(text) => { root.edited(text); }
-    }
-    for up in [true, false]: arrow := TouchArea {
-        x: parent.width - 18px;
-        y: up ? 1px : parent.height / 2;
-        width: 17px;
-        height: (parent.height - 2px) / 2;
-        enabled: root.enabled;
-        clicked => { root.step(up ? "up 1" : "down 1"); }
-        Path {
-            width: 10px;
-            height: 6px;
-            commands: up ? "M0 7 L5 0 L10 7 Z" : "M0 0 L10 0 L5 7 Z";
-            fill: arrow.has-hover ? Theme.bright : Theme.text-dim;
-            stroke-width: 0px;
+        field := TextField {
+            width: parent.width;
+            end-room: 14px;
+            label: root.label;
+            enabled: root.enabled;
+            scope: root.scope;
+            value: root.value;
+            edited(text) => { root.edited(text); }
+        }
+        for up in [true, false]: arrow := TouchArea {
+            x: parent.width - 18px;
+            y: up ? 1px : parent.height / 2;
+            width: 17px;
+            height: (parent.height - 2px) / 2;
+            enabled: root.enabled;
+            clicked => { root.step(up ? "up 1" : "down 1"); }
+            Path {
+                width: 10px;
+                height: 6px;
+                commands: up ? "M0 7 L5 0 L10 7 Z" : "M0 0 L10 0 L5 7 Z";
+                fill: arrow.has-hover ? Theme.bright : Theme.text-dim;
+                stroke-width: 0px;
+            }
         }
     }
 }
