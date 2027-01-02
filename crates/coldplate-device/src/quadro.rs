@@ -123,10 +123,11 @@ impl Quadro {
     }
 
     pub fn still_connected(&mut self, expected: &Status) -> Result<bool, Error> {
-        if !self
-            .read_status(Duration::from_secs(3))?
-            .same_session(expected)
-        {
+        self.still(|status| status.same_session(expected))
+    }
+
+    pub fn still(&mut self, expected: impl Fn(&Status) -> bool) -> Result<bool, Error> {
+        if !expected(&self.read_status(Duration::from_secs(3))?) {
             return Ok(false);
         }
         for _ in 0..64 {
@@ -135,7 +136,7 @@ impl Quadro {
             };
             if report.is_empty()
                 || (report.first() == Some(&STATUS_REPORT_ID)
-                    && !Status::parse(&report)?.same_session(expected))
+                    && !expected(&Status::parse(&report)?))
             {
                 return Ok(false);
             }

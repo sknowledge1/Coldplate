@@ -1,4 +1,5 @@
 import { BackupActions } from "device-backups.slint";
+import { ConfirmationActions } from "workflow-actions.slint";
 import { App, QuadroChange } from "state.slint";
 import { Button, Panel, Radio } from "widgets.slint";
 import { Theme } from "theme.slint";
@@ -34,45 +35,58 @@ component BackupNote inherits Label {
 }
 
 export component Backups inherits VerticalLayout {
-    in property <bool> dirty;
     in-out property <bool> folded;
-    property <string> file: App.saving-setup ? "" : App.setup-file;
+    property <bool> ready: !App.saving-setup && !App.offering-setup;
     spacing: Theme.panel-gap;
 
     Panel {
         foldable: true;
         folded <=> root.folded;
         title: @tr("Device Settings");
-        if !App.saving-setup: BackupActions {
-            ready: !root.dirty;
+        BackupActions {
+            ready: root.ready;
             save-backup => { App.save-setup-file(); }
             open-backup => { App.open-setup-file(); }
             if App.can-edit-setup && App.has-setup-copy: Button {
                 text: @tr("Preview Last Service Copy");
-                enabled: !root.dirty;
+                enabled: root.ready;
                 clicked => { App.open-setup-copy(); }
             }
             Button {
                 text: @tr("Read Again");
-                enabled: !root.dirty;
+                enabled: root.ready;
                 clicked => { App.read-setup(); }
             }
         }
-        if root.file != "": Label { text: root.file; }
+        if App.setup-file != "": Label { text: App.setup-file; }
         BackupNote { }
     }
-    if root.folded && root.file != "": VerticalLayout {
+    if root.folded && App.setup-file != "": VerticalLayout {
         spacing: 10px;
-        Label { text: root.file; }
+        Label { text: App.setup-file; }
         BackupNote { }
+    }
+}
+
+export component RestoreCopy inherits Panel {
+    title: @tr("Restore Backup");
+    Label { text: App.setup-device; font-weight: 600; }
+    Changes { rows: App.setup-changes; }
+    ConfirmationActions {
+        back-label: @tr("Cancel");
+        accept-label: @tr("Restore");
+        allowed: true;
+        action-key: "\{App.setup-session}";
+        back => { App.restore-setup(false); }
+        confirm => { App.restore-setup-copy(); }
     }
 }
 
 component AddressWarnings inherits VerticalLayout {
     spacing: 10px;
-    if App.quadro-address.from != 28 && App.quadro-address.from != 29: Label {
+    if App.quadro-address != 28 && App.quadro-address != 29: Label {
         color: Theme.warning;
-        text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address.from);
+        text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address);
     }
     @children
     if !App.can-edit-quadro-aquabus: Label {
@@ -93,18 +107,11 @@ component AddressWarnings inherits VerticalLayout {
     }
 }
 
-component SavedAddress inherits Label {
-    text: @tr("Saved: {}", App.quadro-address.from);
-    color: Theme.text-dim;
-}
-
 export component Address inherits VerticalLayout {
     in property <bool> editing;
     in-out property <bool> folded;
-    property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
-    property <bool> changed: App.quadro-address.from != App.quadro-address.to;
-    property <bool> blocked: App.setup-review != "" && !root.changed;
-    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !root.blocked;
+    property <bool> known: App.quadro-address == 28 || App.quadro-address == 29;
+    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !App.offering-setup;
     spacing: Theme.panel-gap;
 
     pure function choice(address: int) -> string {
@@ -125,7 +132,7 @@ export component Address inherits VerticalLayout {
                     alignment: center;
                     first := Radio {
                         text: root.choice(28);
-                        selected: App.quadro-address.to == 28;
+                        selected: App.quadro-address == 28;
                         clicked => {
                             self.focus();
                             App.edit-quadro-address(28);
@@ -139,7 +146,7 @@ export component Address inherits VerticalLayout {
                     alignment: center;
                     second := Radio {
                         text: root.choice(29);
-                        selected: App.quadro-address.to == 29;
+                        selected: App.quadro-address == 29;
                         clicked => {
                             self.focus();
                             App.edit-quadro-address(29);
@@ -149,24 +156,15 @@ export component Address inherits VerticalLayout {
                         }
                     }
                 }
-                if root.changed: SavedAddress { }
             }
-            if root.known && !root.choosable: Label { text: root.choice(App.quadro-address.from); }
-            if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
+            if root.known && !root.choosable: Label { text: root.choice(App.quadro-address); }
         }
         Label {
             color: Theme.text-dim;
             text: @tr("Each QUADRO on the same bus needs a different address. USB cannot tell which addresses are free.");
         }
     }
-    if root.folded: AddressWarnings {
-        if root.changed: HorizontalLayout {
-            alignment: start;
-            spacing: 15px;
-            Label { text: root.choice(App.quadro-address.to); }
-            SavedAddress { }
-        }
-    }
+    if root.folded: AddressWarnings { }
 }
 
 export component BackupComparison inherits Panel {

@@ -736,7 +736,11 @@ impl Session {
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
             | Request::SetAquaeroStart { .. }
-            | Request::SetAquaeroSource { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroSource { .. }
+            | Request::ApplyAquaeroSettings { .. }
+            | Request::SaveAquaeroProfile { .. }
+            | Request::LoadAquaeroProfile { .. }
+            | Request::SetAquaeroClock { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }
@@ -765,7 +769,10 @@ impl Session {
             Request::ReadQuadroSettings { .. }
             | Request::ApplyQuadroSettings { .. }
             | Request::ReadQuadroNames { .. }
-            | Request::ApplyQuadroNames { .. } => Outcome::failed(tr("No QUADRO is available.")),
+            | Request::ApplyQuadroNames { .. }
+            | Request::ReadQuadroProfiles { .. }
+            | Request::KeepQuadroProfile { .. }
+            | Request::SwitchQuadroProfile { .. } => Outcome::failed(tr("No QUADRO is available.")),
             request => return Continue(request),
         })
     }

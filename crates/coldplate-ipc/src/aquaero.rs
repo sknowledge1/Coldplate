@@ -1,6 +1,6 @@
 use coldplate_proto::aquaero::{
-    AQUABUS_FAN_COUNT, Controls, FIRST_AMPLIFIER_SOURCE, Model, OUTPUT_COUNT, OutputMode,
-    SOURCE_COUNT, STRUCTURE_VERSION, Settings, SettingsError, TemperatureSource,
+    AQUABUS_FAN_COUNT, Controls, FIRST_AMPLIFIER_SOURCE, Model, NO_SOURCE, OUTPUT_COUNT,
+    OutputMode, SOURCE_COUNT, STRUCTURE_VERSION, Settings, SettingsError, TemperatureSource,
     VIRTUAL_SENSOR_COUNT,
 };
 
@@ -10,10 +10,11 @@ const AMPLIFIER_SOURCES: usize = SOURCE_COUNT - FIRST_AMPLIFIER_SOURCE;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
-use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
+use crate::{AquaeroStatus, SettingChange, hex};
 
 mod aquabus;
+mod changes;
 mod controllers;
 mod fans;
 mod feeds;
@@ -26,6 +27,7 @@ mod start;
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
 
+pub use changes::{GATHER, Outbox};
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
@@ -95,6 +97,13 @@ pub struct Snapshot {
     pub virtual_sources: Option<[Option<i16>; VIRTUAL_SENSOR_COUNT]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amplifier_sources: Option<[Option<i16>; AMPLIFIER_SOURCES]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_report: Option<String>,
+    /// The active profile, counted from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +153,10 @@ impl Controllers {
             aquabus_fans: None,
         }
     }
+}
+
+fn whole(report: &str) -> Option<Settings> {
+    Settings::from_report(&hex::decode(report)?).ok()
 }
 
 pub fn check_status(status: AquaeroStatus) -> Result<Model, String> {
@@ -208,6 +221,9 @@ impl Snapshot {
             previous_source: None,
             virtual_sources: None,
             amplifier_sources: None,
+            report: Some(hex::encode(settings.as_report())),
+            previous_report: None,
+            profile: None,
         })
     }
 
@@ -219,12 +235,37 @@ impl Snapshot {
         self.amplifier_sources = sources[FIRST_AMPLIFIER_SOURCE..].try_into().ok();
     }
 
+    /// Every setting of the aquaero, if the service sends them.
+    pub fn settings(&self) -> Option<Settings> {
+        whole(self.report.as_deref()?)
+    }
+
+    /// What takes back everything since the last save.
+    pub fn undo(&self) -> Option<Vec<SettingChange>> {
+        let before = whole(self.previous_report.as_deref()?)?;
+        let changes = self.settings()?.differences(&before);
+        Some(
+            changes
+                .into_iter()
+                .map(|(setting, value)| SettingChange {
+                    name: setting.to_string(),
+                    value,
+                })
+                .collect(),
+        )
+    }
+
     pub fn model(&self) -> Option<Model> {
         Model::from_hardware(self.status.hardware)
     }
 
     pub fn takes_source(&self, raw: u16) -> bool {
         self.model().is_some_and(|model| model.takes_source(raw))
+    }
+
+    /// Whether a controller may have this source. It may also have none.
+    fn may_follow(&self, raw: u16) -> bool {
+        self.model().is_some_and(|model| model.may_follow(raw))
     }
 
     fn knows_controller(&self, id: u16) -> bool {
@@ -252,6 +293,11 @@ impl Snapshot {
     }
 
     pub fn source_note(&self, source: u16, degrees: impl Fn(i16) -> String) -> Option<String> {
+        if source == NO_SOURCE {
+            return Some(tr(
+                "This controller has no temperature source. What its outputs do then is not known.",
+            ));
+        }
         let number = match TemperatureSource::from_raw(source)? {
             TemperatureSource::Software(number) => number,
             TemperatureSource::Virtual(number) => {
@@ -418,7 +464,11 @@ impl Snapshot {
             .ok_or_else(|| tr("No fan assigned"))
     }
 
+    /// Whether a controller with this source, if it has one, gets a reading.
     pub fn check_input(&self, source: u16) -> Result<(), String> {
+        if source == NO_SOURCE {
+            return Ok(());
+        }
         let known = match TemperatureSource::from_raw(source) {
             Some(TemperatureSource::Input(_)) => true,
             Some(TemperatureSource::Virtual(_)) => {

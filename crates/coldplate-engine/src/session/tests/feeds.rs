@@ -437,11 +437,12 @@ fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missin
     expected[15] = Some(Temperature(3151));
     assert_eq!(f.session.quadro_values(&target), Some(&expected));
     assert!(f.session.quadro_values(&other).is_none());
+    let loaded = Target {
+        profile: Some(2),
+        ..target.clone()
+    };
+    assert_eq!(f.session.quadro_values(&loaded), Some(&expected));
     for wrong in [
-        Target {
-            profile: Some(2),
-            ..target.clone()
-        },
         Target {
             firmware: 1034,
             ..target.clone()

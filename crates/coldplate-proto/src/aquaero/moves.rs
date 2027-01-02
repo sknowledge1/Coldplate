@@ -69,7 +69,7 @@ impl Settings {
         match to {
             CONTROLLER_PID..CONTROLLER_TWO_POINT => {
                 let pid = controls.targets[usize::from(to - CONTROLLER_PID)];
-                if !model.takes_source(pid.source) {
+                if !model.may_follow(pid.source) {
                     return Err(SettingsError::TargetSource);
                 }
                 TemperatureSource::refuse_virtual(pid.source)?;
@@ -179,10 +179,8 @@ mod tests {
             (0x5AC, 0x18, PID_2, SettingsError::VirtualSource),
             (0x5AC, 0x19, PID_2, SettingsError::VirtualSource),
             (0x5AC, 0x1A, PID_2, SettingsError::TargetSource),
-            (0x5AC, 0xFFFF, PID_2, SettingsError::TargetSource),
             (0x5AE, 0x7FFF, PID_2, SettingsError::TargetValue),
             (0x5AE, 8001, PID_2, SettingsError::TargetValue),
-            (0x6A4, 0xFFFF, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x0C, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x1A, CURVE_3, SettingsError::CurveSource),
             (0x6A4, 0x1B, CURVE_3, SettingsError::CurveSource),

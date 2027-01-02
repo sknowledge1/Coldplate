@@ -46,10 +46,14 @@ pub struct Status {
 
 impl Status {
     pub fn same_session(&self, other: &Self) -> bool {
+        self.same_start(other) && self.profile == other.profile
+    }
+
+    /// Of the same QUADRO since it was last switched on, whatever its profile.
+    pub fn same_start(&self, other: &Self) -> bool {
         self.serial == other.serial
             && self.firmware == other.firmware
             && self.power_ups == other.power_ups
-            && self.profile == other.profile
     }
 
     pub fn parse(report: &[u8]) -> Result<Self, ReportError> {

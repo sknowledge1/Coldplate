@@ -56,7 +56,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 82;
+pub const PROTOCOL: u32 = 83;
 pub const PAGE_RENAME_SINCE: u32 = 82;
 pub const AUTOMATION_VALUES_SINCE: u32 = 81;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
@@ -1119,6 +1119,9 @@ pub struct SeenDevice {
     pub aquaero_read_only: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aquaero_source: String,
+    /// The active profile of an aquaero, counted from 1. After a change its settings are others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquaero_profile: Option<u8>,
     #[serde(default)]
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1158,6 +1161,7 @@ impl SeenDevice {
             aquaero_monitor: None,
             aquaero_read_only: false,
             aquaero_source: String::new(),
+            aquaero_profile: None,
             aquaero: None,
             unreachable: false,
             reading: String::new(),

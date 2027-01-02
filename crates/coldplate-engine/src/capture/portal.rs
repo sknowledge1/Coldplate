@@ -1,17 +1,17 @@
+use futures_lite::future;
 use std::collections::HashMap;
 use std::future::{Future, poll_fn};
 use std::os::fd::OwnedFd;
-use std::pin::{Pin, pin};
-use std::sync::Arc;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Context, Poll, Wake, Waker};
-use std::thread::{self, Thread};
+use std::task::{Context, Poll, Waker};
+
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
 use zbus::export::futures_core::Stream as _;
-use zbus::zvariant::{self, ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream, message};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use super::TICK;
 
@@ -26,7 +26,7 @@ const HIDDEN_CURSOR: u32 = 1;
 const CANCELLED: u32 = 1;
 const CLEANUP: Duration = Duration::from_secs(1);
 
-type Results = HashMap<String, OwnedValue>;
+type Results = HashMap<String, OwnedVariant>;
 
 enum Halt {
     Stopped,
@@ -39,31 +39,13 @@ impl From<String> for Halt {
     }
 }
 
-struct Unpark(Thread);
-
-impl Wake for Unpark {
-    fn wake(self: Arc<Self>) {
-        self.0.unpark();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.0.unpark();
-    }
-}
-
 fn drive<F: Future>(future: F, give_up: impl Fn() -> bool) -> Option<F::Output> {
-    let mut future = pin!(future);
-    let waker = Waker::from(Arc::new(Unpark(thread::current())));
-    let mut context = Context::from_waker(&waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return Some(output);
+    zbus::block_on(future::or(async { Some(future.await) }, async {
+        while !give_up() {
+            async_io::Timer::after(TICK).await;
         }
-        if give_up() {
-            return None;
-        }
-        thread::park_timeout(TICK);
-    }
+        None
+    }))
 }
 
 fn wait<F: Future>(stop: &AtomicBool, future: F) -> Result<F::Output, Halt> {
@@ -112,11 +94,11 @@ impl Cast {
         let rule = MatchRule::builder()
             .msg_type(message::Type::Signal)
             .path_namespace(PORTAL_PATH)
-            .map_err(|error| failed(&error))?
-            .build();
+            .build()
+            .map_err(|error| failed(&error))?;
         let signals = wait(
             stop,
-            MessageStream::for_match_rule(rule, &connection, Some(64)),
+            MessageStream::for_match_rule(rule, &connection, std::num::NonZeroUsize::new(64)),
         )?
         .map_err(|error| failed(&error))?;
         let mut cast = Self {
@@ -137,13 +119,13 @@ impl Cast {
 
         let token = cast.token();
         let options = HashMap::from([
-            ("handle_token", Value::from(token.as_str())),
-            ("session_handle_token", Value::from(token.as_str())),
+            ("handle_token", Variant::from(token.as_str())),
+            ("session_handle_token", Variant::from(token.as_str())),
         ]);
         let made = cast.request(stop, "CreateSession", &(options,))?;
         let session = match made.get("session_handle").map(|value| &**value) {
-            Some(Value::Str(path)) => OwnedObjectPath::try_from(path.as_str()).ok(),
-            Some(Value::ObjectPath(path)) => Some(path.clone().into()),
+            Some(Variant::Str(path)) => OwnedObjectPath::try_from(path.as_str()).ok(),
+            Some(Variant::ObjectPath(path)) => Some(path.clone().into()),
             _ => None,
         };
         let Some(session) = session else {
@@ -153,17 +135,17 @@ impl Cast {
 
         let token = cast.token();
         let mut options = HashMap::from([
-            ("handle_token", Value::from(token.as_str())),
-            ("types", Value::from(MONITOR)),
-            ("multiple", Value::from(false)),
+            ("handle_token", Variant::from(token.as_str())),
+            ("types", Variant::from(MONITOR)),
+            ("multiple", Variant::from(false)),
         ]);
         if cursors & HIDDEN_CURSOR != 0 {
-            options.insert("cursor_mode", Value::from(HIDDEN_CURSOR));
+            options.insert("cursor_mode", Variant::from(HIDDEN_CURSOR));
         }
         cast.request(stop, "SelectSources", &(&session, options))?;
 
         let token = cast.token();
-        let options = HashMap::from([("handle_token", Value::from(token.as_str()))]);
+        let options = HashMap::from([("handle_token", Variant::from(token.as_str()))]);
         let started = cast.request(stop, "Start", &(&session, "", options))?;
         let Some(node) = started
             .get("streams")
@@ -172,7 +154,7 @@ impl Cast {
             return Err(failed(&"no stream").into());
         };
 
-        let options: HashMap<&str, Value<'_>> = HashMap::new();
+        let options: HashMap<&str, Variant<'_>> = HashMap::new();
         let reply = wait(
             stop,
             cast.connection.call_method(
@@ -184,8 +166,7 @@ impl Cast {
             ),
         )?
         .map_err(|error| failed(&error))?;
-        let remote: zvariant::OwnedFd =
-            reply.body().deserialize().map_err(|error| failed(&error))?;
+        let remote: zbus::OwnedFd = reply.body().deserialize().map_err(|error| failed(&error))?;
         Ok((cast, node, remote.into()))
     }
 
@@ -206,13 +187,13 @@ impl Cast {
             ),
         )?
         .map_err(|_| unsharable())?;
-        let value: OwnedValue = reply.body().deserialize().map_err(|_| unsharable())?;
+        let value: OwnedVariant = reply.body().deserialize().map_err(|_| unsharable())?;
         Ok(u32::try_from(value).map_err(|_| unsharable())?)
     }
 
     fn request<B>(&mut self, stop: &AtomicBool, method: &str, body: &B) -> Result<Results, Halt>
     where
-        B: serde::Serialize + zvariant::DynamicType,
+        B: serde::Serialize + zbus::DynamicType,
     {
         let reply = wait(
             stop,
@@ -304,16 +285,16 @@ impl Drop for Cast {
     }
 }
 
-fn first_node(streams: &Value<'_>) -> Option<u32> {
-    let Value::Array(streams) = streams else {
+fn first_node(streams: &Variant<'_>) -> Option<u32> {
+    let Variant::Array(streams) = streams else {
         return None;
     };
     streams.inner().iter().find_map(|stream| {
-        let Value::Structure(stream) = stream else {
+        let Variant::Structure(stream) = stream else {
             return None;
         };
         match stream.fields().first() {
-            Some(Value::U32(node)) => Some(*node),
+            Some(Variant::U32(node)) => Some(*node),
             _ => None,
         }
     })
