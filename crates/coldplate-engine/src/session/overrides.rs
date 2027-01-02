@@ -365,12 +365,26 @@ impl Session {
             self.end_trim();
             self.own_overrides(&|id| self.read_last(id))
         };
+        // An input offset below 0 speeds up a fan that runs on a falling curve.
+        let faster = |fan: Fan| {
+            let falls = self
+                .device
+                .as_ref()
+                .is_some_and(|device| fans::on_falling_curve(&device.settings, fan));
+            let status = self.reading.0.as_ref();
+            falls && status.is_some_and(|now| now.fans[fan.index()].controller_centipercent > 0)
+        };
+        let faster = Fan::all().map(faster).collect::<Vec<_>>();
         let mut released = kept;
-        for (fan, link) in released[..FIRST_STRIP_CHANNEL]
+        for ((fan, link), faster) in released[..FIRST_STRIP_CHANNEL]
             .iter_mut()
             .zip(&self.config.play.overrides)
-            .filter(|(_, link)| link.linked)
+            .zip(faster)
+            .filter(|((_, link), _)| link.linked)
         {
+            if !link.input_source.is_empty() && !faster {
+                fan.input_offset = fan.input_offset.max(Override::NONE.input_offset);
+            }
             if !link.output_source.is_empty() {
                 fan.output_offset = fan.output_offset.max(Override::NONE.output_offset);
             }
@@ -395,7 +409,7 @@ impl Session {
             Ok(()) if outputs.is_empty() => {}
             // i18n: a line of the event log; {0} lists output numbers such as "2, 5"
             Ok(()) => self.events.note(&trf(
-                "Sent a release of linked overrides that lowered outputs: {0}",
+                "Sent a release of linked overrides for outputs: {0}",
                 &[&outputs.join(", ")],
             )),
             Err(error) if outputs.is_empty() => {

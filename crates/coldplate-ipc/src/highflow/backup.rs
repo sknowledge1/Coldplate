@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{Section, apply, changes, names, section};
 use crate::SettingChange;
 use crate::hex;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 
 pub const FILE_NAME: &str = "highflow-settings.json";
 const FORMAT: &str = "coldplate-highflow-next-1";
@@ -79,18 +79,12 @@ impl Target {
                 "This backup belongs to another high flow NEXT. Select that meter and try again.",
             ));
         }
-        if self.firmware != file.device.firmware {
-            return Err(trf(
-                "The backup is for firmware {0}. This high flow NEXT reports firmware {1}.",
-                &[&file.device.firmware, &self.firmware],
-            ));
-        }
         let settings = Settings::from_report(&hex::decode(&file.settings).ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
         let names = Names::from_report(&hex::decode(&file.names).ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
         Ok(Backup {
-            device: file.device,
+            device: self.clone(),
             settings,
             names,
         })

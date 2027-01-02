@@ -2,10 +2,9 @@ use std::fmt::Write as _;
 
 use coldplate_device::farbwerk_usb::FarbwerkUsb;
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::versions;
 
 use crate::readings::temperature;
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print};
+use crate::{CommandResult, STATUS_TIMEOUT, print};
 
 pub fn status(serial: Option<&str>) -> CommandResult {
     let device = FarbwerkUsb::open(serial, coldplate_ipc::udev::how_to_install)?;
@@ -13,13 +12,7 @@ pub fn status(serial: Option<&str>) -> CommandResult {
     // i18n: printed by coldplatectl; {0} is a device node such as /dev/hidraw3
     let mut text = trf("farbwerk on {0}", &[&device.path().display()]);
     text.push('\n');
-    writeln!(
-        text,
-        "{}: {}{}",
-        tr("Firmware version"),
-        status.firmware,
-        firmware_note(&versions::FARBWERK_USB, status.firmware)
-    )?;
+    writeln!(text, "{}: {}", tr("Firmware version"), status.firmware)?;
     writeln!(
         text,
         "{}",
