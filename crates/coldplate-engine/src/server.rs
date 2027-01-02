@@ -1086,6 +1086,7 @@ impl Service {
         for (client, event) in self.quadros.finish() {
             self.write_answered(client, event);
         }
+        self.quadros.loads_ended(&self.session);
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();
@@ -1238,6 +1239,13 @@ impl Service {
 
     fn stopping(&self) -> bool {
         self.stop.load(Ordering::Relaxed) || self.session.quit_requested()
+    }
+
+    fn quadro_folders(&self) -> crate::quadro::Folders {
+        crate::quadro::Folders {
+            undo: self.session.before_write().to_owned(),
+            profiles: self.session.profiles_folder().to_owned(),
+        }
     }
 
     fn write_answered(&mut self, client: u64, event: Event) {
@@ -2392,6 +2400,13 @@ impl Service {
         for (client, event) in self.quadros.settings_answers() {
             self.write_answered(client, event);
         }
+        let folders = self.quadro_folders();
+        let session = &mut self.session;
+        let before = session.profile_status();
+        let mut changed = self.quadros.profiles_loaded(session, &folders, now);
+        self.quadros.load_profiles(session, &folders, now);
+        changed.extend(session.profile_news(before));
+        self.hub.broadcast(&changed);
         for (client, event) in self
             .highflow
             .answers()

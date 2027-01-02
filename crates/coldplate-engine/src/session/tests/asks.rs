@@ -436,6 +436,35 @@ fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log(
 }
 
 #[test]
+fn the_web_page_loads_a_quadro_profile_without_a_question_and_asks_for_the_octo_as_before() {
+    let (mut f, power) = pump_profiles("Pump");
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let on_quadro = Deed::DeviceProfile {
+        profile: 2,
+        serial: "quadro/00001-00002".into(),
+    };
+    let profiles = &mut f.session.config.play.profiles;
+    profiles.profiles[1].actions = vec![on_quadro.clone()];
+    profiles.profiles[2].actions = vec![device_profile(2), on_quadro];
+    let quadro = |f: &Fixture| f.session.quadro_profile("00001-00002");
+
+    let alone = ask(&mut f, Ask::SwitchGlobal { profile: 2 });
+    assert_eq!(
+        (alone.outcome.reply, alone.switches),
+        (vec![Event::Done], None)
+    );
+    assert_eq!(quadro(&f), Some(2));
+    f.session.quadro_profile_chosen("00001-00002");
+
+    let both = ask(&mut f, Ask::SwitchGlobal { profile: 3 });
+    assert_eq!((both.switches, both.question.len()), (Some(3), 1));
+    assert_eq!((quadro(&f), f.port.settings.get(power)), (None, 8000));
+    f.confirmed(Ask::SwitchGlobal { profile: 3 });
+    assert_eq!((quadro(&f), f.port.settings.get(power)), (Some(2), 4000));
+}
+
+#[test]
 fn a_global_profile_that_comes_back_to_the_loaded_one_asks_too() {
     let (mut f, power) = pump_profiles("Pump");
     let mut stored = f.port.settings.clone();
