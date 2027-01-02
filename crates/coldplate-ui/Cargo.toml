@@ -18,6 +18,8 @@ test = false
 bench = false
 
 [dependencies]
+async-channel = "2"
+futures-lite = "2"
 coldplate-engine.workspace = true
 coldplate-ipc.workspace = true
 coldplate-proto.workspace = true
@@ -48,4 +50,4 @@ slint = { version = "=1.19.1", default-features = false, features = [
 libc = "0.2"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-zbus = "5"
+zbus = "6"

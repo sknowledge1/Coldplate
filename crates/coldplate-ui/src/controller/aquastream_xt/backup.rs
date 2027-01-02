@@ -173,9 +173,9 @@ impl Controller {
         if !self.xt_file_selected() || self.xt.serial.as_ref() != Some(&fan.serial) {
             return Err(tr("This fan power file belongs to another aquastream XT."));
         }
-        if self.xt_firmware()? != fan.firmware || settings.report().len() != fan.length {
+        if settings.report().len() != fan.length {
             return Err(tr(
-                "The firmware or settings report length differs from the fan power file.",
+                "The settings report length differs from the fan power file.",
             ));
         }
         if !settings.fan_manual() || settings.fan_mode_bits() != fan.mode {
@@ -186,7 +186,7 @@ impl Controller {
             .map_err(|error| error.to_string())?;
         Ok(Change::File {
             percent: exact_percent(fan.power)?,
-            firmware: fan.firmware,
+            firmware: self.xt_firmware()?,
         })
     }
 }

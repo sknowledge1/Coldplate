@@ -2,10 +2,12 @@ pub mod aquabus;
 mod backup;
 mod effects;
 mod lighting;
+pub mod records;
 mod undo;
 mod windows;
 
-pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
+pub use crate::d5next::Profile;
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
@@ -112,11 +114,54 @@ impl Feeds {
             && valid_slots(&self.slots, SoftwareSensor::COUNT, Feed::allowed)
     }
 
-    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+    pub fn with(&self, sensor: u8, replacement: Option<Feed>) -> Self {
+        Self {
+            target: self.target.clone(),
+            slots: with_slot(&self.slots, sensor, replacement),
+        }
+    }
+
+    pub fn to(&self, after: &Self) -> crate::Request {
         crate::Request::SetQuadroFeeds {
             target: self.target.clone(),
             before: self.slots.clone(),
-            after: with_slot(&self.slots, sensor, replacement),
+            after: after.slots.clone(),
+        }
+    }
+
+    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+        self.to(&self.with(sensor, replacement))
+    }
+}
+
+/// The overrides of one QUADRO: its four fans, then the LED strip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Overrides {
+    pub serial: String,
+    pub channels: Vec<crate::FanOverride>,
+}
+
+impl Overrides {
+    /// Nothing is overridden and nothing is linked.
+    pub fn is_none(&self) -> bool {
+        self.channels.iter().all(|one| one.is_none() && !one.linked)
+    }
+}
+
+/// The values of an override as numbers of a packet: hundredths, hundredths, thousandths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Overriding {
+    pub input_offset: i16,
+    pub output_offset: i16,
+    pub output_scale: i16,
+}
+
+impl From<coldplate_proto::quadro::Override> for Overriding {
+    fn from(one: coldplate_proto::quadro::Override) -> Self {
+        Self {
+            input_offset: one.input_offset,
+            output_offset: one.output_offset,
+            output_scale: one.output_scale,
         }
     }
 }
@@ -173,6 +218,11 @@ impl Target {
             profile: status.profile,
             demo: false,
         }
+    }
+
+    /// The device and firmware count, not the profile: a load may change its number.
+    pub fn same_device(&self, other: &Self) -> bool {
+        (&self.serial, self.firmware, self.demo) == (&other.serial, other.firmware, other.demo)
     }
 
     pub fn folder(&self) -> String {

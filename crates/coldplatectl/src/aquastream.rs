@@ -1,10 +1,9 @@
 use coldplate_device::aquastream::Aquastream;
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::versions;
 
 use crate::readings::{print_table, temperature};
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note};
+use crate::{CommandResult, STATUS_TIMEOUT};
 
 pub fn status(serial: Option<&str>) -> CommandResult {
     let found = Aquastream::selected(serial)?;
@@ -20,14 +19,7 @@ pub fn status(serial: Option<&str>) -> CommandResult {
         |v| format!("{:.1} l/h", f32::from(v) / 10.0),
     );
     let rows = [
-        (
-            tr("Firmware version"),
-            format!(
-                "{}{}",
-                status.firmware,
-                firmware_note(&versions::AQUASTREAM_ULTIMATE, status.firmware)
-            ),
-        ),
+        (tr("Firmware version"), status.firmware.to_string()),
         (
             tr("Coolant temperature"),
             temperature(status.coolant_centidegrees),

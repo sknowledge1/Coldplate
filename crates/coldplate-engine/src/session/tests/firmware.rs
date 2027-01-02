@@ -209,3 +209,21 @@ fn a_corrected_flow_scale_is_announced_once_where_the_flow_is_used() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("Loop"));
 }
+
+#[test]
+fn an_octo_with_an_unknown_firmware_takes_settings_without_a_word_about_it() {
+    let mut f = fixture();
+    let mut port = FakePort::new();
+    let info = DeviceInfo {
+        firmware: 4321,
+        ..octo()
+    };
+    f.session.connected(&mut port, info).unwrap();
+    f.port = port;
+    sample_report(&mut f, 1, &with_firmware(4321));
+    handle(&mut f, set("fan8.power", 600));
+    assert_eq!(fan8_power(&f.port), 600);
+    f.session.save_now(&mut f.port).unwrap();
+    assert!(f.port.log.contains(&"save".into()), "{:?}", f.port.log);
+    assert!(!copies::logged(&f).contains("tested on firmware"));
+}

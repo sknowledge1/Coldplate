@@ -1,23 +1,15 @@
 use coldplate_device::highflow_usb::HighFlowUsb;
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::versions;
 
+use crate::CommandResult;
 use crate::readings::{print_table, temperature};
-use crate::{CommandResult, firmware_note};
 
 pub fn status(serial: Option<&str>) -> CommandResult {
     let found = HighFlowUsb::selected(serial)?;
     let device = HighFlowUsb::open_selected(&found, coldplate_ipc::udev::how_to_install)?;
     let status = device.read_status()?;
     let rows = [
-        (
-            tr("Firmware version"),
-            format!(
-                "{}{}",
-                status.firmware,
-                firmware_note(&versions::HIGH_FLOW_USB, status.firmware)
-            ),
-        ),
+        (tr("Firmware version"), status.firmware.to_string()),
         (
             tr("Flow"),
             status.flow_decilitres_per_hour.map_or_else(

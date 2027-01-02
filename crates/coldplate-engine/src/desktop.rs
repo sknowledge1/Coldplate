@@ -1,24 +1,26 @@
+use async_channel::{Receiver, Sender};
+use futures_lite::future;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use coldplate_ipc::Finish;
 use coldplate_ipc::folders::NAMED;
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
+use zbus::Connection;
+use zbus::block_on;
+use zbus::connection::Builder;
 use zbus::fdo::RequestNameFlags;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use crate::threads;
 use crate::tray::{Shown, Tray};
 
 pub const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const APP_PATH: &str = "/io/github/sknowledge1/Coldplate";
-const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const BACKGROUND: &str = "org.freedesktop.portal.Background";
@@ -47,7 +49,7 @@ struct Application {
     ask: Ask,
 }
 
-fn token(platform_data: &HashMap<String, OwnedValue>) -> Option<String> {
+fn token(platform_data: &HashMap<String, OwnedVariant>) -> Option<String> {
     ["activation-token", "desktop-startup-id"]
         .into_iter()
         .find_map(|key| {
@@ -58,19 +60,19 @@ fn token(platform_data: &HashMap<String, OwnedValue>) -> Option<String> {
 
 #[zbus::interface(name = "org.freedesktop.Application")]
 impl Application {
-    fn activate(&self, platform_data: HashMap<String, OwnedValue>) {
+    fn activate(&self, platform_data: HashMap<String, OwnedVariant>) {
         (self.ask)(Asked::Open(token(&platform_data)));
     }
 
-    fn open(&self, _uris: Vec<String>, platform_data: HashMap<String, OwnedValue>) {
+    fn open(&self, _uris: Vec<String>, platform_data: HashMap<String, OwnedVariant>) {
         (self.ask)(Asked::Open(token(&platform_data)));
     }
 
     fn activate_action(
         &self,
         action: &str,
-        _parameter: Vec<OwnedValue>,
-        platform_data: HashMap<String, OwnedValue>,
+        _parameter: Vec<OwnedVariant>,
+        platform_data: HashMap<String, OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
         match action {
             "quit" => (self.ask)(Asked::Stop(Stop::Desktop)),
@@ -85,14 +87,14 @@ impl Application {
     }
 
     #[zbus(name = "quit")]
-    fn quit(&self, _parameter: Vec<OwnedValue>, _platform_data: HashMap<String, OwnedValue>) {
+    fn quit(&self, _parameter: Vec<OwnedVariant>, _platform_data: HashMap<String, OwnedVariant>) {
         (self.ask)(Asked::Stop(Stop::Desktop));
     }
 }
 
 pub struct Desktop {
-    _connection: Option<Connection>,
-    tray: Option<Tray>,
+    _activation: Sender<()>,
+    tray: Sender<Shown>,
     tray_shown: bool,
     finish: Finish,
     statuses: Option<Sender<String>>,
@@ -101,32 +103,34 @@ pub struct Desktop {
 
 impl Desktop {
     pub fn start(ask: &Ask, finish: Finish) -> Self {
-        let connection = match serve(Arc::clone(ask)) {
-            Ok(connection) => Some(connection),
-            Err(error) => {
-                eprintln!("the desktop cannot reach this service as {APP_ID}: {error}");
-                None
-            }
-        };
-        let tray_shown = watcher_present();
-        let shown = Shown {
-            finish,
-            ..Shown::default()
-        };
-        let tray = Tray::start(Arc::clone(ask), shown);
-        let statuses = std::env::var_os("FLATPAK_ID").and_then(|_| {
-            let (statuses, inbox) = mpsc::channel();
-            match threads::spawn("coldplate-status", move || tell_statuses(&inbox)) {
-                Ok(_) => Some(statuses),
-                Err(error) => {
-                    eprintln!("cannot tell the desktop what the service does: {error}");
-                    None
-                }
-            }
-        });
+        // The control loop must start and stay responsive even if the session
+        // bus accepts connections but never answers. Keep only the latest state.
+        let (activation, stopped) = async_channel::bounded(1);
+        let (statuses, inbox) = async_channel::bounded(1);
+        let open = Arc::clone(ask);
+        if let Err(error) = threads::spawn("coldplate-activation", move || {
+            block_on(future::or(
+                async {
+                    let _ = stopped.recv().await;
+                },
+                async {
+                    future::zip(activate(open), tell_statuses(inbox)).await;
+                },
+            ));
+        }) {
+            eprintln!("cannot listen for desktop requests: {error}");
+        }
+        let (tray, updates) = async_channel::bounded(1);
+        let ask = Arc::clone(ask);
+        if let Err(error) = threads::spawn("coldplate-tray", move || {
+            run_tray(ask, finish, updates);
+        }) {
+            eprintln!("cannot start the tray: {error}");
+        }
+        let statuses = std::env::var_os("FLATPAK_ID").map(|_| statuses);
         Self {
-            _connection: connection,
-            tray_shown: tray.is_some() && tray_shown,
+            _activation: activation,
+            tray_shown: false,
             tray,
             finish,
             statuses,
@@ -147,14 +151,12 @@ impl Desktop {
     }
 
     pub fn set_tray_shown(&mut self, shown: bool) -> bool {
-        let shown = shown && self.tray.is_some();
+        let shown = shown && !self.tray.is_closed();
         std::mem::replace(&mut self.tray_shown, shown) != shown
     }
 
     pub fn show(&mut self, shown: Shown) {
-        if let Some(tray) = &mut self.tray {
-            tray.show(shown);
-        }
+        let _ = self.tray.force_send(shown);
     }
 
     pub fn set_status(&mut self, message: &str) {
@@ -171,50 +173,102 @@ impl Desktop {
             return;
         }
         if let Some(statuses) = &self.statuses {
-            let _ = statuses.send(message.clone());
+            let _ = statuses.force_send(message.clone());
         }
         self.status = message;
     }
 }
 
-fn serve(ask: Ask) -> zbus::Result<Connection> {
-    let connection = Builder::session()?
-        .serve_at(APP_PATH, Application { ask })?
-        .build()?;
-    connection.request_name_with_flags(APP_ID, RequestNameFlags::DoNotQueue.into())?;
+async fn serve(ask: Ask) -> zbus::Result<Connection> {
+    let connection = Builder::session()
+        .serve_at(APP_PATH, Application { ask })
+        .serve_calls_sequentially(true)
+        .build()
+        .await?;
+    connection
+        .request_name_with_flags(APP_ID, RequestNameFlags::DO_NOT_QUEUE)
+        .await?;
     Ok(connection)
 }
 
-fn watcher_present() -> bool {
-    Connection::session()
-        .and_then(|connection| {
-            let bus = zbus::blocking::fdo::DBusProxy::new(&connection)?;
-            Ok(bus.name_has_owner(WATCHER.try_into()?)?)
-        })
-        .unwrap_or(false)
+async fn activate(ask: Ask) {
+    let mut failed = false;
+    loop {
+        match serve(Arc::clone(&ask)).await {
+            Ok(connection) => {
+                failed = false;
+                connection.closed().await;
+            }
+            Err(error) if !failed => {
+                eprintln!("the desktop cannot reach this service as {APP_ID}: {error}");
+                failed = true;
+            }
+            Err(_) => {}
+        }
+        async_io::Timer::after(Duration::from_secs(5)).await;
+    }
 }
 
-fn tell_statuses(inbox: &Receiver<String>) {
+fn run_tray(ask: Ask, finish: Finish, updates: Receiver<Shown>) {
+    // ksni reports an unavailable tray during startup, but only announces
+    // availability on recovery. Serialize that callback with initial success.
+    let reported = Arc::new(Mutex::new(false));
+    let notify: Ask = {
+        let reported = Arc::clone(&reported);
+        let ask = Arc::clone(&ask);
+        Arc::new(move |event| {
+            if matches!(event, Asked::Tray(_)) {
+                let mut reported = reported.lock().unwrap_or_else(PoisonError::into_inner);
+                *reported = true;
+                ask(event);
+            } else {
+                ask(event);
+            }
+        })
+    };
+    let shown = Shown {
+        finish,
+        ..Shown::default()
+    };
+    let Some(mut tray) = Tray::start(notify, shown) else {
+        return;
+    };
+    {
+        let reported = reported.lock().unwrap_or_else(PoisonError::into_inner);
+        if !*reported {
+            ask(Asked::Tray(true));
+        }
+    }
+    while let Ok(shown) = updates.recv_blocking() {
+        tray.show(shown);
+    }
+}
+
+async fn tell_statuses(inbox: Receiver<String>) {
     let mut connection: Option<Connection> = None;
     let mut failed = false;
-    while let Ok(mut message) = inbox.recv() {
-        while let Ok(later) = inbox.try_recv() {
-            message = later;
-        }
-        let told = match &connection {
-            Some(connection) => Ok(connection),
-            None => Connection::session().map(|made| &*connection.insert(made)),
-        }
-        .and_then(|connection| {
-            let options = HashMap::from([("message", Value::from(message.as_str()))]);
-            connection.call_method(
+    while let Ok(message) = inbox.recv().await {
+        let told = async {
+            let bus = match &connection {
+                Some(bus) => bus,
+                None => connection.insert(
+                    Builder::session()
+                        .method_timeout(Duration::from_secs(25))
+                        .build()
+                        .await?,
+                ),
+            };
+            let options = HashMap::from([("message", Variant::from(message.as_str()))]);
+            bus.call_method(
                 Some(PORTAL),
                 PORTAL_PATH,
                 Some(BACKGROUND),
                 "SetStatus",
                 &(options,),
             )
-        });
+            .await
+        }
+        .await;
         match told {
             Ok(_) => failed = false,
             Err(error) => {

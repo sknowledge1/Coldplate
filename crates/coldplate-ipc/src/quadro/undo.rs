@@ -35,6 +35,27 @@ impl Target {
             .join(format!("undo-{}-{profile}-{part}.json", self.firmware))
     }
 
+    /// The copies of every profile, the newest first.
+    pub fn undo_files(&self, before_write: &Path, part: Part) -> Vec<PathBuf> {
+        let mut files: Vec<_> = [None, Some(1), Some(2), Some(3), Some(4)]
+            .into_iter()
+            .chain([self.profile])
+            .map(|profile| {
+                let target = Self {
+                    profile,
+                    ..self.clone()
+                };
+                target.undo_file(before_write, part)
+            })
+            .flat_map(|file| [file.with_extension("pending"), file])
+            .collect();
+        files.sort();
+        files.dedup();
+        let changed = |file: &PathBuf| std::fs::metadata(file).ok()?.modified().ok();
+        files.sort_by_key(|file| std::cmp::Reverse(changed(file)));
+        files
+    }
+
     pub fn undo_pair(&self, before: &[u8], after: &[u8]) -> Result<Vec<u8>, String> {
         serde_json::to_vec_pretty(&Pair {
             format: FORMAT.into(),
@@ -47,7 +68,11 @@ impl Target {
 
     pub fn undone(&self, pair: &[u8], live: &[u8]) -> Option<Vec<u8>> {
         let pair: Pair = serde_json::from_slice(pair).ok()?;
-        if pair.format != FORMAT || pair.device != *self || self.demo || self.serial.is_empty() {
+        if pair.format != FORMAT
+            || !pair.device.same_device(self)
+            || self.demo
+            || self.serial.is_empty()
+        {
             return None;
         }
         let before = crate::hex::decode(&pair.before)?;

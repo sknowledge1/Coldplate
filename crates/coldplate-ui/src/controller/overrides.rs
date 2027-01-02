@@ -7,9 +7,9 @@ use slint::ComponentHandle;
 
 use super::props::{linked_row, note_row, number_row, picker_row, refusing, scale_row, switch_row};
 use super::{Awaiting, Controller, sync_props};
-use crate::Octo;
+use crate::{Octo, PropRow};
 
-const PARTS: [&str; 3] = [
+pub(super) const PARTS: [&str; 3] = [
     tr_later("Input offset"),
     tr_later("Output offset"),
     tr_later("Output scale"),
@@ -19,6 +19,40 @@ const TAKE_AWAY: [&str; 3] = [
     tr_later("Take the Output Offset Away"),
     tr_later("Take the Output Scale Away"),
 ];
+
+pub(super) const SOURCES: [&str; 3] = ["input-source", "output-source", "scale-source"];
+
+/// What a row of the dialog changes by itself.
+pub(super) fn edited(over: &mut FanOverride, key: &str, text: &str) -> bool {
+    let number = |unit: f64| Some(text.trim().parse::<f64>().ok()? / unit);
+    match key {
+        "input" => over.input_offset = number(10.0).unwrap_or(over.input_offset),
+        "output" => over.output_offset = number(10.0).unwrap_or(over.output_offset),
+        "scale" => over.output_scale = number(1000.0).unwrap_or(over.output_scale),
+        "source" => over.linked = text == "1",
+        "input-source" if text == "remove" => over.input_source.clear(),
+        "output-source" if text == "remove" => over.output_source.clear(),
+        "scale-source" if text == "remove" => over.scale_source.clear(),
+        "reset" => {
+            *over = FanOverride {
+                linked: over.linked,
+                ..FanOverride::default()
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Lets a part of an override follow a value.
+pub(super) fn follow(over: &mut FanOverride, part: usize, id: &str) {
+    over.linked = true;
+    *[
+        &mut over.input_source,
+        &mut over.output_source,
+        &mut over.scale_source,
+    ][part] = id.to_string();
+}
 
 impl Controller {
     pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>, trim: f64) {
@@ -143,14 +177,27 @@ impl Controller {
                 &[&format!("{:+}", self.trim)],
             )));
         }
-        rows.push(picker_row(
+        rows.extend(self.override_rows(&over));
+        rows.push(note_row(&tr(
+                "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
+                 A fan that uses the settings of another takes no override of its own.",
+            )));
+        rows.push(note_row(&tr(
+            "The sum in the brackets counts for at most 100 % before the scale.",
+        )));
+        sync_props(&self.override_settings, rows);
+    }
+
+    /// The rows for where an override's parts come from, and for the parts.
+    pub(super) fn override_rows(&self, over: &FanOverride) -> Vec<PropRow> {
+        let mut rows = vec![picker_row(
             "source",
             // i18n: where the offsets and the scale of a fan's override come from
             &tr("Source"),
             // i18n: where an override's values come from: typed in here, or taken from a value
             &[tr_static("Input"), tr_static("Data source")],
             usize::from(over.linked),
-        ));
+        )];
         if over.linked {
             let sources = [&over.input_source, &over.output_source, &over.scale_source];
             let keys = ["input", "output", "scale"];
@@ -183,14 +230,7 @@ impl Controller {
             )));
             rows.push(scale_row(over.output_scale));
         }
-        rows.push(note_row(&tr(
-                "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
-                 A fan that uses the settings of another takes no override of its own.",
-            )));
-        rows.push(note_row(&tr(
-            "The sum in the brackets counts for at most 100 % before the scale.",
-        )));
-        sync_props(&self.override_settings, rows);
+        rows
     }
 
     pub(super) fn set_override_setting(&mut self, key: &str, text: &str) {
@@ -207,49 +247,16 @@ impl Controller {
         let Some((fan, mut over)) = self.drafted_override() else {
             return;
         };
-        let number = text.trim().parse::<f64>().ok();
-        if matches!(key, "input" | "output" | "scale") {
-            let Some((_, mut draft)) = self.drafted_override() else {
-                return;
-            };
-            match key {
-                "input" => {
-                    draft.input_offset = number.map_or(draft.input_offset, |tenths| tenths / 10.0);
-                }
-                "output" => {
-                    draft.output_offset =
-                        number.map_or(draft.output_offset, |tenths| tenths / 10.0);
-                }
-                _ => {
-                    draft.output_scale =
-                        number.map_or(draft.output_scale, |thousandths| thousandths / 1000.0);
-                }
-            }
-            self.override_draft = Some((fan, draft));
-            self.refresh_override_settings();
-            return;
-        }
         match key {
             "apply" => {
                 self.override_draft = None;
                 self.send_override(fan, over, None);
                 return;
             }
-            "source" => over.linked = text == "1",
-            "input-source" if text == "remove" => over.input_source.clear(),
-            "output-source" if text == "remove" => over.output_source.clear(),
-            "scale-source" if text == "remove" => over.scale_source.clear(),
-            "reset" => {
-                over = FanOverride {
-                    linked: over.linked,
-                    ..FanOverride::default()
-                }
-            }
+            _ if edited(&mut over, key, text) => {}
             "input-source" | "output-source" | "scale-source" => {
                 self.rgbpx.picking = false;
-                self.override_pick = ["input-source", "output-source", "scale-source"]
-                    .iter()
-                    .position(|known| *known == key);
+                self.override_pick = SOURCES.iter().position(|known| *known == key);
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);
                 }
@@ -328,7 +335,9 @@ impl Controller {
             .window
             .upgrade()
             .is_some_and(|window| window.global::<Octo>().get_picking_override());
-        let part = if self.rgbpx.picking {
+        let part = if let Some(part) = self.quadro.overrides.pick {
+            Some(part)
+        } else if self.rgbpx.picking {
             Some(2)
         } else {
             self.override_pick
@@ -338,7 +347,9 @@ impl Controller {
 
     pub(super) fn override_followed(&self) -> Option<String> {
         let part = self.override_picking()?;
-        let over = if self.rgbpx.picking {
+        let over = if self.quadro.overrides.pick.is_some() {
+            self.quadro.overrides.draft.clone()
+        } else if self.rgbpx.picking {
             self.drafted_strip_override(self.rgbpx.override_open?)
         } else {
             self.drafted_override()?.1
@@ -360,13 +371,14 @@ impl Controller {
     pub(super) fn stop_picking_override(&mut self) {
         self.override_pick = None;
         self.rgbpx.picking = false;
+        self.quadro.overrides.pick = None;
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
     }
 
     pub(super) fn pick_override(&mut self, id: &str) {
-        if self.pick_strip_scale(id) {
+        if self.pick_quadro_override(id) || self.pick_strip_scale(id) {
             return;
         }
         let part = self.override_pick.take();
@@ -379,12 +391,7 @@ impl Controller {
         if !self.override_can_follow(part, id) {
             return;
         }
-        over.linked = true;
-        *[
-            &mut over.input_source,
-            &mut over.output_source,
-            &mut over.scale_source,
-        ][part] = id.to_string();
+        follow(&mut over, part, id);
         self.override_draft = Some((fan, over));
         self.refresh_override_settings();
     }

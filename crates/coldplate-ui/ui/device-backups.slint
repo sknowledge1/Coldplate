@@ -50,7 +50,7 @@ export component DeviceBackups inherits Panel {
         }
     }
     if root.available: Label {
-        text: @tr("The file contains the serial number and works only with this device and firmware.");
+        text: @tr("The file contains the serial number and works only with this device.");
         color: Theme.text-dim;
     }
     if root.backup.note != "": Label { text: root.backup.note; color: Theme.text-dim; }

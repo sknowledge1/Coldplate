@@ -1,5 +1,5 @@
 import { App } from "state.slint";
-import { Button, Notice, SelectableText } from "widgets.slint";
+import { Button, SelectableText } from "widgets.slint";
 import { Theme } from "theme.slint";
 
 component Label inherits SelectableText {
@@ -10,7 +10,6 @@ component Label inherits SelectableText {
 
 export component AquaeroFollow inherits VerticalLayout {
     in property <string> serial;
-    property <bool> asking;
     property <bool> followed: App.aquaero-followed == root.serial;
     spacing: 8px;
     Label {
@@ -20,42 +19,12 @@ export component AquaeroFollow inherits VerticalLayout {
             : @tr("Pages, logs, automation and sensor feeds that name no aquaero use the one with serial number {}.", App.aquaero-followed);
     }
 
-    if !root.followed && !root.asking: HorizontalLayout {
+    if !root.followed: HorizontalLayout {
         alignment: start;
         Button {
-            // i18n: a button on an aquaero's System page; it asks before the service follows this aquaero
-            text: @tr("Follow This aquaero…");
-            clicked => {
-                root.asking = true;
-            }
-        }
-    }
-
-    if root.asking: VerticalLayout {
-        spacing: 8px;
-        Notice {
-            warning: true;
-            text: @tr("A different reading can slow a fan or pump. Check the curves and sensor feeds that use an aquaero first.");
-        }
-
-        HorizontalLayout {
-            alignment: start;
-            spacing: 8px;
-            Button {
-                text: @tr("Cancel");
-                clicked => {
-                    root.asking = false;
-                }
-            }
-
-            Button {
-                // i18n: a button: the service follows this aquaero from now on
-                text: @tr("Follow This aquaero");
-                clicked => {
-                    root.asking = false;
-                    App.follow-aquaero(root.serial);
-                }
-            }
+            // i18n: a button: the service follows this aquaero from now on
+            text: @tr("Follow This aquaero");
+            clicked => { App.follow-aquaero(root.serial); }
         }
     }
 }

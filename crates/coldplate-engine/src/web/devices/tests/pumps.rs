@@ -52,28 +52,28 @@ fn set(fan: u8, key: &str, value: i32) -> Ask {
     Ask::Fan { fan, key, value }
 }
 
-fn questions(pump: &D5Next, ask: &Ask) -> Vec<Option<String>> {
+fn questions(pump: &D5Next, ask: &Ask) -> Vec<String> {
     let checks = pump.checks(&pump.edit(ask).unwrap()).unwrap();
-    checks.into_iter().map(|check| check.once).collect()
+    checks.into_iter().map(|check| check.key).collect()
 }
 
 #[test]
 fn a_change_of_the_d5_next_pump_asks_nothing_and_one_of_its_fan_asks_once() {
     let preset = d5next(&[]);
     for (key, value) in [("power", 7000), ("power", 5000), ("maximum-power", 9000)] {
-        assert_eq!(questions(&preset, &set(1, key, value)), []);
+        assert!(questions(&preset, &set(1, key, value)).is_empty());
     }
     let fan = questions(&preset, &set(2, "power", 5000));
-    assert_eq!(fan, [Some("fan".to_owned())]);
+    assert_eq!(fan, ["fan"]);
 
     let target = d5next(&FOLLOWS_COOLANT);
-    assert_eq!(questions(&target, &set(1, "target-temperature", 4000)), []);
+    assert!(questions(&target, &set(1, "target-temperature", 4000)).is_empty());
     let colder = Ask::Set {
         name: "sensor1.offset".into(),
         value: -200,
         alarm_now: false,
     };
-    assert_eq!(questions(&target, &colder), []);
+    assert!(questions(&target, &colder).is_empty());
 }
 
 #[test]

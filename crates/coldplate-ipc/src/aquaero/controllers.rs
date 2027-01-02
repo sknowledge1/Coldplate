@@ -333,7 +333,7 @@ impl Snapshot {
         if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
             return Err(SettingsError::TargetValue.to_string());
         }
-        if !self.takes_source(source) {
+        if !self.may_follow(source) {
             return Err(SettingsError::TargetSource.to_string());
         }
         self.check_input(source)?;

@@ -1,66 +1,80 @@
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use coldplate_ipc::aquaero::{
-    Control, Mode, Names, PointField, PresetEdit, Snapshot, TargetEdit, idle,
-};
+use coldplate_engine::readings::Source;
+use coldplate_ipc::Request;
+use coldplate_ipc::aquaero::{Answer, Control, Mode, Names, Page, Snapshot, Undo, Unit};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
-use coldplate_ipc::{AquaeroStatus, Request};
-use coldplate_proto::aquaero::{TemperatureSource, USB_PRODUCT_ID};
+use coldplate_proto::aquaero::{Setting, Settings, TemperatureSource, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
 
-mod aquabus;
 mod backup;
-mod changes;
 mod controllers;
-mod edit;
 mod fans;
 mod feeds;
 mod follow;
 mod in_use;
-mod moves;
 pub(super) mod own_names;
 mod show;
 mod software;
-mod source;
 mod start;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
-use changes::{
-    check_point, preset_change, shared_preset_change, shared_target_change, target_change,
-    undo_point, undo_preset, undo_shared_point, undo_shared_preset, undo_shared_target,
-    undo_target,
-};
 
-use controllers::{
-    choose, control_info, controller_name, controls, entry, point_supported, preset_name,
-    shared_preset, stored_controllers,
-};
-use edit::Edit;
-use fans::{assignment_choices, fan_rows, mode_name, output_row, target};
-
-#[derive(Clone, PartialEq, Eq)]
-struct Unit {
-    serial: String,
-    status: AquaeroStatus,
-    read_only: bool,
-}
+use controllers::{control_info, controller_name, controls, entry, stored_controllers};
+use fans::{fan_rows, output_row};
 
 #[derive(Default)]
 pub(super) struct State {
     pub(super) devices_current: bool,
     selected: Option<Unit>,
     query: u32,
-    snapshot: Option<Snapshot>,
-    review: Option<Edit>,
+    /// Counts the visits to an aquaero, so a file goes only to the page it was chosen on.
+    session: u32,
+    /// The number of the first reading of the chosen aquaero while it is under way.
+    opening: Option<u32>,
+    page: Option<Page>,
+    /// Pages nobody looks at any more whose last changes are not answered.
+    left: Vec<Page>,
+    pause: slint::Timer,
+    /// The reading of the open page failed and goes out again after a pause.
+    again: bool,
+    /// How many readings of the open page failed in a row.
+    failed: u8,
+    problem: String,
+    /// A change was lost since the window was asked to close.
+    lost: bool,
+    /// Closing has waited long enough for the last change.
+    gave_up: bool,
     pending_file: Option<backup::Settings>,
-    writing: Option<(Unit, Edit)>,
-    confirmed: Option<Edit>,
+    offered: Option<backup::Offer>,
     pub(super) feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     pub(super) names: std::collections::BTreeMap<String, Names>,
     feed_draft: Option<coldplate_ipc::quadro::Feed>,
     source_readings: Rc<VecModel<SharedString>>,
+}
+
+impl State {
+    /// The settings on the pages, with every change that is still on its way.
+    fn shown(&self) -> Option<&Snapshot> {
+        self.page.as_ref().map(Page::shown)
+    }
+
+    /// Every setting on the pages. An older service or a read-only aquaero 5 may offer none.
+    fn settings(&self) -> Option<&Settings> {
+        self.page.as_ref().and_then(Page::settings)
+    }
+
+    fn next_query(&mut self) -> u32 {
+        self.query = self.query.wrapping_add(1);
+        self.query
+    }
+}
+
+fn name(serial: &str) -> String {
+    Source::aquaero_usb(serial, "aquaero").name
 }
 
 pub(super) fn slot(id: &str) -> Option<&str> {
@@ -173,15 +187,6 @@ fn shown_hundredths(source: u16, raw: i16, fahrenheit: bool, round: fn(f64) -> f
     }
 }
 
-fn proposed_degrees(source: u16, value: i16, fahrenheit: bool) -> String {
-    let display = degrees(source, value, fahrenheit);
-    if uses_fahrenheit(source, fahrenheit) {
-        format!("{display} ({})", celsius(value))
-    } else {
-        display
-    }
-}
-
 fn assigned_slots(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> Vec<u8> {
     controls(snapshot)
         .filter(|&(_, c)| follows(c))
@@ -215,19 +220,9 @@ fn slot_names(slots: &[u8], own: &Names) -> String {
     }
 }
 
-fn shared_fan_names(outputs: [bool; 4], names: &Names) -> String {
-    shared_fans(outputs)
-        .map(|number| names.fan(number))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn shared_fans(outputs: [bool; 4]) -> impl Iterator<Item = i32> {
-    outputs
-        .into_iter()
-        .zip(1..)
-        .filter_map(|(used, number)| used.then_some(number))
-}
+/// How often a reading of an open page is tried again. Another program may be writing.
+const TRIES: u8 = 5;
+const TRY_AGAIN: Duration = Duration::from_secs(1);
 
 const NOTICE_AQUAERO: i32 = 4;
 
@@ -235,47 +230,34 @@ impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
         self.aquaero.devices_current = false;
         self.aquaero.feeds.clear();
-        if let Some((unit, edit)) = self.aquaero.writing.take() {
-            let names = self.aquaero_names(&unit.serial);
-            let message = if matches!(edit, Edit::SharedPoint { .. }) {
-                edit.failure(tr(
-                    "The service disconnected during a shared curve change. Read the settings again.",
-                ), &names)
-            } else if matches!(edit, Edit::SharedTarget { .. }) {
-                edit.failure(tr(
-                    "The service disconnected during a shared PID target change. Read the settings again.",
-                ), &names)
-            } else if matches!(edit, Edit::SharedAssignment { .. }) {
-                edit.failure(tr(
-                    "The service disconnected during a shared fan assignment. Read the settings again.",
-                ), &names)
-            } else if matches!(edit, Edit::SharedPreset(_)) {
-                edit.failure(tr(
-                    "The service disconnected during a shared preset change. Read the settings again.",
-                ), &names)
-            } else if matches!(edit, Edit::Start { .. }) {
-                edit.failure(
-                    tr("The service disconnected during a curve change. Read the settings again."),
-                    &names,
-                )
-            } else if matches!(edit, Edit::Software(_)) {
-                software::unconfirmed()
-            } else {
-                tr(
-                    "The service disconnected during an aquaero change. Check the fan and read the settings again.",
-                )
-            };
-            self.problem(&message);
-        }
+        let mut lost: Vec<String> = (self.aquaero.page.iter())
+            .chain(&self.aquaero.left)
+            .filter(|page| page.busy())
+            .map(|page| name(&page.unit.serial))
+            .collect();
+        lost.dedup();
+        self.aquaero.left.clear();
         self.clear_aquaero();
         self.aquaero.names.clear();
+        if !lost.is_empty() {
+            self.aquaero.lost = true;
+            self.problem(&trf(
+                "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs.",
+                &[&lost.join(", ")],
+            ));
+        }
     }
 
-    pub(super) fn clear_aquaero(&mut self) {
+    fn clear_aquaero(&mut self) {
+        self.aquaero.pause.stop();
+        self.aquaero.session = self.aquaero.session.wrapping_add(1);
         self.aquaero.pending_file = None;
-        self.aquaero.snapshot = None;
-        self.aquaero.review = None;
-        self.aquaero.confirmed = None;
+        self.aquaero.offered = None;
+        self.aquaero.opening = None;
+        self.aquaero.again = false;
+        self.aquaero.failed = 0;
+        self.aquaero.page = None;
+        self.aquaero.problem.clear();
         self.aquaero.feed_draft = None;
         if self.aquaero.selected.take().is_some()
             && let Some(window) = self.window.upgrade()
@@ -285,6 +267,18 @@ impl Controller {
             app.set_aquaero_feed(SensorFeed::default());
             self.show_aquaero_sources(&app);
         }
+    }
+
+    /// Sends what waits on the page and keeps the page until everything is answered.
+    pub(super) fn leave_aquaero(&mut self) {
+        self.settle_aquaero();
+        if self.aquaero.again {
+            self.send_aquaero();
+        }
+        self.aquaero
+            .left
+            .extend(self.aquaero.page.take().filter(Page::busy));
+        self.clear_aquaero();
     }
 
     pub(super) fn follow_aquaero(&mut self, app: &App, selected: Option<&OtherDevice>) {
@@ -302,7 +296,10 @@ impl Controller {
                     && app.get_can_read_aquaero()
                     && matches!(
                         app.get_other_view(),
-                        DeviceView::Fans | DeviceView::Controllers | DeviceView::Names
+                        DeviceView::Fans
+                            | DeviceView::Outputs
+                            | DeviceView::Controllers
+                            | DeviceView::Names
                     )
             })
             .and_then(|d| {
@@ -320,25 +317,34 @@ impl Controller {
                 Some(Unit {
                     serial: s.serial.clone(),
                     status,
+                    profile: s.aquaero_profile,
                     read_only,
                 })
             });
         if current != self.aquaero.selected {
-            self.clear_aquaero();
+            self.leave_aquaero();
+            let back = self
+                .aquaero
+                .left
+                .iter()
+                .position(|page| Some(&page.unit) == current.as_ref());
             self.aquaero.selected = current;
-            self.read_aquaero();
-        } else if self.aquaero.review.is_some_and(|edit| !edit.available(app)) {
-            self.aquaero.review = None;
-            self.show_aquaero();
-        } else if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
-            app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
+            if let Some(back) = back {
+                let mut page = self.aquaero.left.remove(back);
+                page.hurried = false;
+                self.aquaero.page = Some(page);
+                self.wait_aquaero();
+                self.show_aquaero();
+            } else {
+                self.read_aquaero();
+            }
         }
         self.show_aquaero_sources(app);
     }
 
     fn aquaero_source_value(&self, source: u16) -> Option<f64> {
         let serial = &self.aquaero.selected.as_ref()?.serial;
-        let device = coldplate_engine::readings::Source::aquaero_usb(serial, "aquaero");
+        let device = Source::aquaero_usb(serial, "aquaero");
         let slot = match TemperatureSource::from_raw(source)? {
             TemperatureSource::Software(n) => format!("soft{n}"),
             TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
@@ -349,273 +355,181 @@ impl Controller {
             .filter(|value| (value * 100.0).round() != f64::from(i16::MAX))
     }
 
-    fn live_aquaero_input(&self, source: u16) -> Option<String> {
-        if !self.aquaero.snapshot.as_ref()?.takes_source(source) {
-            return None;
-        }
-        let value = self.aquaero_source_value(source)?;
-        let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
-        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-        Some(degrees(source, raw, fahrenheit))
+    /// Changes settings of the aquaero on the pages. They show at once and go out together after a
+    /// short pause. An error leaves everything as it was, and the pages show it.
+    fn change_aquaero(&mut self, changes: &[(Setting, i32)]) -> Result<(), String> {
+        let result = match &mut self.aquaero.page {
+            Some(page) => page.change(changes, Instant::now()),
+            None => Err(tr("Read the aquaero settings again.")),
+        };
+        self.aquaero.problem = result.clone().err().unwrap_or_default();
+        self.aquaero.gave_up = false;
+        self.aquaero.offered = None;
+        self.wait_aquaero();
+        self.show_aquaero();
+        result
     }
 
-    pub(super) fn apply_aquaero(&mut self, fan_only: bool, slots_checked: bool) {
-        let (Some(window), Some(mut edit), Some(snapshot)) = (
-            self.window.upgrade(),
-            self.aquaero.review,
-            &self.aquaero.snapshot,
-        ) else {
+    pub(super) fn set_aquaero(&mut self, name: &str, value: i32) -> SharedString {
+        let result = match name.parse() {
+            Ok(setting) => self.change_aquaero(&[(setting, value)]),
+            Err(unknown) => Err(unknown.to_string()),
+        };
+        result.err().unwrap_or_default().into()
+    }
+
+    pub(super) fn set_aquaero_temperature(
+        &mut self,
+        name: &str,
+        value: i32,
+        fahrenheit: bool,
+    ) -> SharedString {
+        let value = if fahrenheit {
+            (f64::from(value - 3200) / 1.8).round() as i32
+        } else {
+            value
+        };
+        self.set_aquaero(name, value)
+    }
+
+    pub(super) fn undo_aquaero(&mut self) {
+        let Some(page) = &mut self.aquaero.page else {
             return;
         };
-        let app = window.global::<App>();
-        if !app.get_service_connected() || !edit.available(&app) {
-            return;
+        match page.undo(Instant::now()) {
+            Undo::Nothing => return,
+            Undo::TakenBack => {}
+            Undo::Send => page.hurried = true,
         }
-        let valid = match &mut edit {
-            Edit::Mode(mode) => {
-                mode.fan_only = fan_only;
-                mode.review == self.aquaero.query && snapshot.check_mode(*mode).is_ok()
-            }
-            Edit::Assignment { edit, .. } => {
-                edit.fan_only = fan_only;
-                edit.review == self.aquaero.query && snapshot.check_assignment(*edit).is_ok()
-            }
-            Edit::SharedAssignment { edit, .. } => {
-                edit.fans_only = fan_only;
-                edit.review == self.aquaero.query && snapshot.check_shared_assignment(*edit).is_ok()
-            }
-            Edit::Controller { edit, .. } => {
-                edit.fan_only = fan_only;
-                edit.review == self.aquaero.query && snapshot.check_controller(*edit).is_ok()
-            }
-            Edit::Point(field, point) => {
-                point.fan_only = fan_only;
-                point.review == self.aquaero.query
-                    && match field {
-                        PointField::Output => snapshot.check_point(*point).is_ok(),
-                        PointField::Temperature => snapshot.check_point_temperature(*point).is_ok(),
-                    }
-            }
-            Edit::SharedPoint {
-                field,
-                edit,
-                source,
-                ..
-            } => {
-                edit.fans_only = fan_only;
-                edit.slots_checked = slots_checked;
-                edit.review == self.aquaero.query
-                    && snapshot.check_shared_point(*field, *edit).is_ok()
-                    && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
-            }
-            Edit::Target(target) => {
-                target.fan_only = fan_only;
-                target.review == self.aquaero.query && snapshot.check_target(*target).is_ok()
-            }
-            Edit::SharedTarget { edit, source } => {
-                edit.fans_only = fan_only;
-                edit.slots_checked = slots_checked;
-                edit.review == self.aquaero.query
-                    && snapshot.check_shared_target(*edit).is_ok()
-                    && self.live_aquaero_input(*source).is_some()
-            }
-            Edit::Preset(preset) => {
-                preset.fan_only = fan_only;
-                preset.review == self.aquaero.query && snapshot.check_preset(*preset).is_ok()
-            }
-            Edit::SharedPreset(preset) => {
-                preset.fans_only = fan_only;
-                preset.slots_checked = slots_checked;
-                preset.review == self.aquaero.query && snapshot.check_shared_preset(*preset).is_ok()
-            }
-            Edit::Software(edit) => {
-                edit.outputs_checked = fan_only;
-                edit.review == self.aquaero.query && snapshot.check_software(*edit).is_ok()
-            }
-            Edit::Start { edit, source } => {
-                edit.fans_only = fan_only;
-                edit.slots_checked = slots_checked;
-                edit.review == self.aquaero.query
-                    && snapshot.check_start(*edit).is_ok()
-                    && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
-            }
-            Edit::Source(edit) => {
-                edit.fans_only = fan_only;
-                edit.slots_checked = slots_checked;
-                edit.review == self.aquaero.query
-                    && snapshot.check_source(*edit).is_ok()
-                    && (idle(edit.change.group())
-                        || self.live_aquaero_input(edit.change.to).is_some())
-            }
+        self.aquaero.offered = None;
+        self.aquaero.problem.clear();
+        self.wait_aquaero();
+        self.show_aquaero();
+    }
+
+    /// Sends what waits, or sees to it that it goes out later.
+    fn wait_aquaero(&mut self) {
+        self.aquaero.pause.stop();
+        let now = Instant::now();
+        let due = if self.aquaero.again {
+            Some(now + TRY_AGAIN)
+        } else {
+            self.aquaero.page.as_ref().and_then(|page| page.due(now))
         };
-        if !valid {
+        let Some(due) = due else {
+            return;
+        };
+        if due <= now {
+            self.send_aquaero();
             return;
         }
-        self.request_aquaero(Some(edit));
+        let window = self.window.clone();
+        let mode = slint::TimerMode::SingleShot;
+        self.aquaero.pause.start(mode, due - now, move || {
+            if let Some(window) = window.upgrade() {
+                window.global::<App>().invoke_send_aquaero();
+            }
+        });
+    }
+
+    pub(super) fn send_aquaero(&mut self) {
+        if std::mem::take(&mut self.aquaero.again) {
+            if let Some(page) = &self.aquaero.page
+                && let Some(query) = page.reading
+            {
+                let serial = page.unit.serial.clone();
+                let request = Request::ReadAquaeroSettings { serial, query };
+                self.send(request, Awaiting::AquaeroSettings(query));
+            }
+            return;
+        }
+        let query = self.aquaero.next_query();
+        let request = (self.aquaero.page.as_mut()).and_then(|page| page.send(query));
+        if let Some(request) = request {
+            self.send(request, Awaiting::AquaeroSettings(query));
+            self.show_aquaero();
+        }
+    }
+
+    /// Sends what waits without the pause, also right after a request that is under way.
+    pub(super) fn settle_aquaero(&mut self) {
+        if let Some(page) = &mut self.aquaero.page
+            && page.holds_back()
+        {
+            page.hurried = true;
+            self.wait_aquaero();
+        }
+    }
+
+    pub fn aquaero_change_waits(&self) -> bool {
+        self.aquaero.page.iter().any(Page::busy) || !self.aquaero.left.is_empty()
+    }
+
+    /// Hands over everything before the window closes. Closing again gives up on it.
+    pub fn finish_aquaero(&mut self) -> bool {
+        if std::mem::take(&mut self.aquaero.gave_up) && self.aquaero_change_waits() {
+            return true;
+        }
+        self.aquaero.lost = false;
+        self.settle_aquaero();
+        false
+    }
+
+    /// Whether the window has to stay open, because the person has not seen yet that a change is lost.
+    pub fn aquaero_change_lost(&mut self) -> bool {
+        let waits = (self.aquaero.page.iter())
+            .chain(&self.aquaero.left)
+            .find(|page| page.busy());
+        if let Some(page) = waits {
+            let serial = page.unit.serial.clone();
+            self.aquaero.gave_up = true;
+            let message = tr("The last change is not saved yet. Close again to leave without it.");
+            self.aquaero_problem(&serial, &message);
+        }
+        std::mem::take(&mut self.aquaero.lost)
+    }
+
+    fn aquaero_problem(&mut self, serial: &str, message: &str) {
+        self.aquaero.lost = true;
+        self.problem(&trf("{0}: {1}", &[&name(serial), &message]));
     }
 
     pub(super) fn read_aquaero(&mut self) {
-        self.request_aquaero(None);
+        self.aquaero.problem.clear();
+        self.aquaero.offered = None;
+        self.request_aquaero();
+        self.show_aquaero();
     }
 
     pub(super) fn aquaero_changed(&mut self, serial: &str) {
-        let shown = &self.aquaero;
-        if shown
-            .selected
-            .as_ref()
-            .is_some_and(|unit| unit.serial == serial)
-            && shown.snapshot.is_some()
-            && shown.review.is_none()
-            && shown.writing.is_none()
-        {
-            self.read_aquaero();
+        let shown = (self.aquaero.selected.as_ref()).is_some_and(|unit| unit.serial == serial);
+        // A write of this window that is under way finds out by itself.
+        if shown && !self.aquaero.page.as_ref().is_some_and(Page::is_sent) {
+            self.request_aquaero();
+            self.show_aquaero();
         }
     }
 
-    fn request_aquaero(&mut self, edit: Option<Edit>) {
-        let (Some(window), Some(unit)) = (self.window.upgrade(), &self.aquaero.selected) else {
+    fn request_aquaero(&mut self) {
+        let Some(serial) = self.aquaero.selected.as_ref().map(|u| u.serial.clone()) else {
             return;
         };
-        if let Some((target, _)) = &self.aquaero.writing {
-            window.global::<App>().set_aquaero_setup(AquaeroSetup {
-                reading: target != unit,
-                writing: target == unit,
-                ..Default::default()
-            });
+        let reading = |page: &Page| page.is_sent() || page.reading.is_some();
+        if self.aquaero.opening.is_some() || self.aquaero.page.as_ref().is_some_and(reading) {
             return;
         }
-        if unit.read_only && edit.is_some() {
-            return;
+        let query = self.aquaero.next_query();
+        match &mut self.aquaero.page {
+            Some(page) => page.reading = Some(query),
+            None => self.aquaero.opening = Some(query),
         }
-        let serial = unit.serial.clone();
-        self.aquaero.pending_file = None;
-        self.aquaero.snapshot = None;
-        self.aquaero.review = None;
-        self.aquaero.writing = edit.map(|e| (unit.clone(), e));
-        self.aquaero.confirmed = None;
-        self.aquaero.query = self.aquaero.query.wrapping_add(1);
-        let query = self.aquaero.query;
-        window.global::<App>().set_aquaero_setup(AquaeroSetup {
-            reading: edit.is_none(),
-            writing: edit.is_some(),
-            ..Default::default()
-        });
-        let request = match edit {
-            Some(Edit::Mode(edit)) => Request::SetAquaeroMode {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Assignment { edit, .. }) => Request::SetAquaeroAssignment {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::SharedAssignment { edit, .. }) => Request::SetAquaeroSharedAssignment {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Controller { edit, .. }) => Request::SetAquaeroController {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Point(PointField::Temperature, edit)) => {
-                Request::SetAquaeroPointTemperature {
-                    serial,
-                    query,
-                    edit,
-                }
-            }
-            Some(Edit::Point(PointField::Output, edit)) => Request::SetAquaeroPoint {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::SharedPoint {
-                field: PointField::Temperature,
-                edit,
-                ..
-            }) => Request::SetAquaeroSharedPointTemperature {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::SharedPoint {
-                field: PointField::Output,
-                edit,
-                ..
-            }) => Request::SetAquaeroSharedPoint {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Target(edit)) => Request::SetAquaeroTarget {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::SharedTarget { edit, .. }) => Request::SetAquaeroSharedTarget {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Preset(edit)) => Request::SetAquaeroPreset {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::SharedPreset(edit)) => Request::SetAquaeroSharedPreset {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Software(edit)) => Request::SetAquaeroSoftware {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Start { edit, .. }) => Request::SetAquaeroStart {
-                serial,
-                query,
-                edit,
-            },
-            Some(Edit::Source(edit)) => Request::SetAquaeroSource {
-                serial,
-                query,
-                edit,
-            },
-            None => Request::ReadAquaeroSettings { serial, query },
-        };
+        self.aquaero.pause.stop();
+        let request = Request::ReadAquaeroSettings { serial, query };
         self.send(request, Awaiting::AquaeroSettings(query));
     }
 
     pub(super) fn aquaero_failure(&mut self, query: u32, problem: String) {
-        if query != self.aquaero.query {
-            return;
-        }
-        self.aquaero.pending_file = None;
-        let mut problem = problem;
-        if let Some((unit, edit)) = self.aquaero.writing.take() {
-            problem = edit.failure(problem, &self.aquaero_names(&unit.serial));
-            if Some(&unit) != self.aquaero.selected.as_ref() {
-                self.problem(&problem);
-                self.read_aquaero();
-                return;
-            }
-        }
-        if self.aquaero.selected.is_some()
-            && let Some(window) = self.window.upgrade()
-        {
-            self.aquaero.snapshot = None;
-            window.global::<App>().set_aquaero_setup(AquaeroSetup {
-                problem: problem.into(),
-                ..Default::default()
-            });
-        }
+        self.aquaero_result(query, Err(problem));
     }
 
     pub(super) fn aquaero_answer(
@@ -624,88 +538,142 @@ impl Controller {
         query: u32,
         result: Result<Snapshot, String>,
     ) {
-        if query != self.aquaero.query {
-            return;
-        }
-        let unit = self
-            .aquaero
-            .writing
-            .as_ref()
-            .map(|(unit, _)| unit)
-            .or(self.aquaero.selected.as_ref());
-        let Some(expected) = unit else {
+        let asked = (self.aquaero.page.iter())
+            .chain(&self.aquaero.left)
+            .find(|page| page.asks(query))
+            .map(|page| &page.unit)
+            .or(self.aquaero.selected.as_ref())
+            .filter(|unit| unit.serial == serial);
+        let Some(unit) = asked else {
             return;
         };
-        if expected.serial != serial {
+        let read_only = unit.read_only;
+        let result = result.and_then(|mut snapshot| {
+            if snapshot.status != unit.status {
+                return Err(tr("The aquaero changed. Read the settings again."));
+            }
+            snapshot.writable &= !read_only;
+            Ok(snapshot)
+        });
+        self.aquaero_result(query, result);
+    }
+
+    fn aquaero_result(&mut self, query: u32, result: Result<Snapshot, String>) {
+        if self.aquaero.opening == Some(query) {
+            self.aquaero.opening = None;
+            match (result, self.aquaero.selected.clone()) {
+                (Ok(device), Some(unit)) => {
+                    self.aquaero.page = Some(Page::new(unit, query, device));
+                }
+                (Err(problem), _) => self.aquaero.problem = problem,
+                (Ok(_), None) => {}
+            }
+            self.after_aquaero_answer();
+        } else if self.aquaero.page.as_ref().is_some_and(|p| p.asks(query)) {
+            self.answer_shown_page(query, result);
+            self.after_aquaero_answer();
+        } else if let Some(place) = self.aquaero.left.iter().position(|p| p.asks(query)) {
+            self.answer_left_page(place, query, result);
+        }
+    }
+
+    fn answer_shown_page(&mut self, query: u32, result: Result<Snapshot, String>) {
+        let Some(page) = &mut self.aquaero.page else {
+            return;
+        };
+        if page.reading == Some(query) {
+            match result {
+                Ok(device) => {
+                    self.aquaero.failed = 0;
+                    if let Err(problem) = page.renewed(query, device) {
+                        self.aquaero.problem = problem;
+                        self.aquaero.lost = true;
+                    }
+                }
+                Err(_) if self.aquaero.failed < TRIES => {
+                    self.aquaero.failed += 1;
+                    self.aquaero.again = true;
+                }
+                Err(mut problem) => {
+                    self.aquaero.failed = 0;
+                    if page.holds_back() {
+                        super::quadro::add_unsent(&mut problem);
+                        self.aquaero.lost = true;
+                    }
+                    // Why the last change was refused stays in sight.
+                    if self.aquaero.problem.is_empty() {
+                        self.aquaero.problem = problem;
+                    }
+                    self.aquaero.page = None;
+                }
+            }
             return;
         }
-        self.aquaero.review = None;
-        match result {
-            Ok(mut snapshot) if snapshot.status == expected.status => {
-                if expected.read_only {
-                    snapshot.writable = false;
-                    snapshot.revision = None;
+        match page.answered(query, result) {
+            Answer::Applied => self.aquaero.problem.clear(),
+            Answer::Refused {
+                mut problem,
+                unsent,
+            } => {
+                if unsent {
+                    super::quadro::add_unsent(&mut problem);
                 }
-                if let Some((unit, change)) = &self.aquaero.writing {
-                    if !change.matches(&snapshot) {
-                        let problem = if matches!(change, Edit::SharedPoint { .. }) {
-                            tr(
-                                "The aquaero did not confirm the shared curve change. Read the settings again.",
-                            )
-                        } else if matches!(change, Edit::SharedTarget { .. }) {
-                            tr(
-                                "The aquaero did not confirm the shared PID target change. Read the settings again.",
-                            )
-                        } else if matches!(change, Edit::SharedAssignment { .. }) {
-                            tr(
-                                "The aquaero did not confirm the shared fan assignment. Read the settings again.",
-                            )
-                        } else if matches!(change, Edit::SharedPreset(_)) {
-                            tr(
-                                "The aquaero did not confirm the shared preset change. Read the settings again.",
-                            )
-                        } else if matches!(change, Edit::Software(_)) {
-                            software::unconfirmed()
-                        } else {
-                            tr(
-                                "The aquaero did not confirm the change. Check the fan and read the settings again.",
-                            )
-                        };
-                        self.aquaero_failure(query, problem);
-                        return;
+                self.aquaero.lost = true;
+                self.note(&problem);
+                self.aquaero.problem = problem;
+                self.request_aquaero();
+            }
+        }
+    }
+
+    fn answer_left_page(&mut self, place: usize, query: u32, result: Result<Snapshot, String>) {
+        let mut page = self.aquaero.left.remove(place);
+        let problem = if page.reading == Some(query) {
+            let lost = result.map_err(|mut problem| {
+                super::quadro::add_unsent(&mut problem);
+                problem
+            });
+            lost.and_then(|device| page.renewed(query, device)).err()
+        } else {
+            match page.answered(query, result) {
+                Answer::Applied => None,
+                Answer::Refused {
+                    mut problem,
+                    unsent,
+                } => {
+                    if unsent {
+                        super::quadro::add_unsent(&mut problem);
                     }
-                    let result = change.result(
-                        &snapshot,
-                        self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit,
-                        &self.aquaero_names(&unit.serial),
-                    );
-                    let on_page = Some(unit) == self.aquaero.selected.as_ref();
-                    self.aquaero.confirmed = Some(*change);
-                    self.aquaero.writing = None;
-                    if !on_page {
-                        self.show_notice_text(NOTICE_AQUAERO, &result);
-                        self.read_aquaero();
-                        return;
-                    }
-                }
-                self.aquaero.snapshot = Some(snapshot);
-                if let Some(file) = self.aquaero.pending_file.take()
-                    && let Err(message) = self.preview_aquaero_file(file)
-                {
-                    self.problem(&message);
-                }
-                self.show_aquaero();
-                if let Some(window) = self.window.upgrade() {
-                    let app = window.global::<App>();
-                    let selected = usize::try_from(app.get_other_selected()).ok();
-                    let device = selected.and_then(|at| app.get_other_devices().row_data(at));
-                    self.show_aquaero_names(&app, device.as_ref());
+                    Some(problem)
                 }
             }
-            Ok(_) => {
-                self.aquaero_failure(query, tr("The aquaero changed. Read the settings again."))
-            }
-            Err(message) => self.aquaero_failure(query, message),
+        };
+        if let Some(problem) = problem {
+            self.aquaero_problem(&page.unit.serial.clone(), &problem);
+            return;
+        }
+        let query = self.aquaero.next_query();
+        if let Some(request) = page.send(query) {
+            self.aquaero.left.push(page);
+            self.send(request, Awaiting::AquaeroSettings(query));
+        }
+    }
+
+    fn after_aquaero_answer(&mut self) {
+        self.wait_aquaero();
+        self.check_aquaero_offer();
+        if self.aquaero.page.is_some()
+            && let Some(file) = self.aquaero.pending_file.take()
+            && let Err(message) = self.preview_aquaero_file(file)
+        {
+            self.problem(&message);
+        }
+        self.show_aquaero();
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            let selected = usize::try_from(app.get_other_selected()).ok();
+            let device = selected.and_then(|at| app.get_other_devices().row_data(at));
+            self.show_aquaero_names(&app, device.as_ref());
         }
     }
 }

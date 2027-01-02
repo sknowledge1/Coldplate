@@ -2,27 +2,15 @@ use std::path::Path;
 use std::sync::Weak;
 
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::d5next::{PROFILE_NAME_LEN, Profile, ProfileKeep, Snapshot};
-use coldplate_ipc::hex;
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::d5next::{Profile, ProfileKeep, Snapshot};
+use coldplate_ipc::i18n::tr;
 use coldplate_proto::d5next::{PROFILE_COUNT, Settings, Status};
 
 use super::{Connection, Folders, changed, device_name, open, read, recall};
 use crate::profiles::ProfileStore;
 
 pub(super) fn stored(store: &ProfileStore) -> Vec<Profile> {
-    (1..=PROFILE_COUNT)
-        .map(|number| Profile {
-            name: store.name(number),
-            saved_at: store.saved_at(number),
-            settings: store
-                .load(number)
-                .ok()
-                .flatten()
-                .filter(|report| Settings::from_report(report).is_ok())
-                .map(|report| hex::encode(&report)),
-        })
-        .collect()
+    store.list(|report| Settings::from_report(report).is_ok())
 }
 
 pub(super) fn save_profile(
@@ -31,24 +19,14 @@ pub(super) fn save_profile(
     settings: &Settings,
 ) -> Result<(), String> {
     let settings = settings.with_profile(number).ok_or_else(changed)?;
-    store
-        .save(number, settings.as_report())
-        .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))
+    store.keep(number, settings.as_report())
 }
 
 pub(super) fn fill_profiles(store: &ProfileStore, settings: &Settings) -> Result<(), String> {
     if settings.profile().is_none() {
         return Ok(());
     }
-    for number in 1..=PROFILE_COUNT {
-        let kept = store
-            .load(number)
-            .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
-        if kept.is_none() {
-            save_profile(store, number, settings)?;
-        }
-    }
-    Ok(())
+    store.fill(|number| Some(settings.with_profile(number)?.as_report().to_vec()))
 }
 
 pub(super) fn described(
@@ -91,16 +69,7 @@ pub(super) fn keep_profile(
         return Err(changed());
     }
     match &keep.name {
-        Some(name) if name.chars().count() > PROFILE_NAME_LEN => {
-            // i18n: {0} is a number of characters
-            return Err(trf(
-                "Choose a profile name of at most {0} characters.",
-                &[&PROFILE_NAME_LEN],
-            ));
-        }
-        Some(name) => store
-            .rename(keep.profile, name)
-            .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?,
+        Some(name) => store.call(keep.profile, name)?,
         None => save_profile(&store, keep.profile, &current)?,
     }
     Ok(described(

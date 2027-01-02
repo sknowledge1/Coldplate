@@ -10,10 +10,7 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_setup()
-            || app.get_naming()
-            || self.quadro.view != Some(DeviceView::Sensors)
-        {
+        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
             return;
         }
         let setting = match input {
@@ -37,10 +34,7 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_setup()
-            || app.get_naming()
-            || self.quadro.view != Some(DeviceView::Sensors)
-        {
+        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
             return;
         }
         self.quadro.flow_small_fittings = fittings == 1;

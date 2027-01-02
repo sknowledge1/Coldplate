@@ -44,21 +44,6 @@ export component SystemPage inherits Rectangle {
                 }
             }
 
-            if Octo.firmware-tested != "": HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    width: root.label-width;
-                }
-
-                Label {
-                    width: root.value-width;
-                    color: Theme.text-dim;
-                    // i18n: under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
-                    text: @tr("Coldplate was tested on firmware {0}.", Octo.firmware-tested);
-                    wrap: word-wrap;
-                }
-            }
-
             HorizontalLayout {
                 alignment: start;
                 height: 25px;

@@ -18,25 +18,25 @@ See [the tests](../../TESTED.md).
 
 [Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
-- Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of each
-  fan. DC can stop a PWM fan or pump, and low power can stall a fan.
+- **Any output can drive a pump, and changes are written without a question**, also one that stops it. DC can
+  stop a PWM fan or pump. **Restore Previous** takes back unsent changes first.
+- If another program changed the same setting, yours is not sent.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.
 - Higher temperatures or a cooler source can delay cooling.
-- **One fan to another curve:** set it up under **Controllers**, then choose it under **Outputs**. An aquabus
-  fan returns to a preset or PID only by undo.
-- Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
-  changes only without a fan. What fans do without a value is unknown.
-- **Names** stay in Coldplate, not the aquaero.
-- Flow 2 reads zero while its input is off.
+- **One fan to another curve:** set it up under **Controllers**, then choose it under **Fans**. Fans 9
+  to 12 change only on the aquaero.
+- Coldplate's virtual sensors reach a curve through a software sensor. What fans do without a value
+  is unknown.
+- **Names** stay in Coldplate. Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
-  same live source.
+  same source, live if any.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
 passed **Start**, also at a software sensor's fallback. By the manual, so does a curve that begins
 at 0 %, each time it has cooled to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
-higher **Start** keeps them off longer. Set it below the fallback. Look at the fans after
+higher **Start** keeps them off longer. Set it below the fallback. Check the fans after
 the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow
@@ -90,7 +90,7 @@ old state could hold the relay.
   cannot tell the edition.
 - A fan can report **0 rpm** even with power at the output.
 - **Restore Original** needs everything but the fan power unchanged. A fan power file opens only on the same
-  pump, firmware and fan mode. It holds the serial number.
+  pump and fan mode. It holds the serial number.
 
 ## D5 NEXT
 
@@ -149,23 +149,23 @@ old state could hold the relay.
 
 [Protocol](quadro-protocol.md).
 
-- **Any output can drive a pump.** Check followers, fallback power, limits and calibration. After changing the
-  source of a curve or target, read which outputs could stop or run below 20 %.
+- **Any output can drive a pump, and changes are written without a question**, also one that stops it. Check
+  followers, fallback power, limits and calibration. **Restore Previous** takes back all changes since the last save.
 - **Automatic Setup** replaces all 16 curve points and the startup temperature. A higher one may delay a restart.
   Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
+- A typed **controller override** stays until the QUADRO restarts, also without Coldplate.
 - An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.
-- **Software sensors:** **Save and Send** replaces all 16 readings, so stop other senders first. Only slots 1–8 are
-  confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware or another
-  reported profile pauses sending. Check fallback power before **Remove Source**.
+- **Software sensors:** sending replaces all 16 readings, so stop other senders first. Only slots 1–8 are
+  confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware
+  pauses sending. Check fallback power before **Remove Source**.
 - Backups leave out software sensor sources, the aquabus address and LED controllers whose effect differs.
-- New animations start from [settings recorded on firmware 1028](quadro-protocol.md#templates), untested on others.
 
 ## RGBpx
 
 - Which effect wins on shared LEDs is unknown. A copy starts on the same LEDs as the original.
-- On QUADRO, save one slot at a time. On high flow NEXT, save removals before duplicating.
+- On high flow NEXT, save removals before duplicating.
 - Left and Right move an effect one LED, with Shift they change its length.
 - On QUADRO, farbwerk 360 and D5 NEXT an effect Coldplate cannot edit shows the OCTO's name for its code. What its
   other settings do there is unverified.

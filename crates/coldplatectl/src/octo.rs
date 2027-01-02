@@ -27,10 +27,7 @@ use crate::reports::{
 use crate::saving::save_between;
 use crate::software_values::software_values;
 use crate::through::{Service, saved_by_service, service, written_by_service};
-use crate::{
-    Access, CommandResult, Lifted, STATUS_TIMEOUT, firmware_note, highflow, listen, overrides,
-    print,
-};
+use crate::{Access, CommandResult, Lifted, STATUS_TIMEOUT, highflow, listen, overrides, print};
 
 fn service_octo() -> Result<Option<String>, Box<dyn Error>> {
     let Some(mut service) = service()? else {
@@ -253,10 +250,9 @@ pub(crate) fn status() -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "OCTO on {}, firmware {}{}",
+        "OCTO on {}, firmware {}",
         device.path().display(),
-        status.firmware,
-        firmware_note(&versions::OCTO, status.firmware)
+        status.firmware
     )?;
     if let Look::Not(not) = look {
         // i18n: printed by coldplatectl status; {0} says why Coldplate sends the device nothing

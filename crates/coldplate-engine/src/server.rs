@@ -1083,7 +1083,11 @@ impl Service {
         notify.serving(|begin| self.serve(&commands, earlier, begin));
         let handing_over = self.handover.begun.load(Ordering::Acquire);
         self.instances.stop(handing_over);
-        self.quadros.finish();
+        for (client, event) in self.quadros.finish() {
+            self.write_answered(client, event);
+        }
+        self.quadros.loads_ended(&self.session);
+        self.quadros.let_go(&mut self.session);
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();
@@ -1236,6 +1240,13 @@ impl Service {
 
     fn stopping(&self) -> bool {
         self.stop.load(Ordering::Relaxed) || self.session.quit_requested()
+    }
+
+    fn quadro_folders(&self) -> crate::quadro::Folders {
+        crate::quadro::Folders {
+            undo: self.session.before_write().to_owned(),
+            profiles: self.session.profiles_folder().to_owned(),
+        }
     }
 
     fn write_answered(&mut self, client: u64, event: Event) {
@@ -1809,6 +1820,8 @@ impl Service {
                 if self.quadros.feed(&mut self.session) || fed || sent {
                     self.tell_seen();
                 }
+                let held = self.session.quadros_hold(self.quadros.held());
+                self.hub.broadcast(&held);
             }
             Err(error) => self.lose_device(&error),
         }
@@ -2005,6 +2018,7 @@ impl Service {
                 SeenDevice {
                     aquaero: status,
                     aquaero_monitor: monitor,
+                    aquaero_profile: aquaero.and_then(|shown| shown.profile(&found.serial)),
                     aquaero_read_only: monitor.is_some(),
                     aquaero_source: status
                         .map(|_| {
@@ -2204,6 +2218,7 @@ impl Service {
                     self.tell_seen();
                 }
                 if monitoring.quadro && !self.session.monitor().quadro {
+                    self.quadros.let_go(&mut self.session);
                     self.quadros.invalidate();
                 }
                 let done = outcome.reply.contains(&Event::Done);
@@ -2389,6 +2404,13 @@ impl Service {
         for (client, event) in self.quadros.settings_answers() {
             self.write_answered(client, event);
         }
+        let folders = self.quadro_folders();
+        let session = &mut self.session;
+        let before = session.profile_status();
+        let mut changed = self.quadros.profiles_loaded(session, &folders, now);
+        self.quadros.load_profiles(session, &folders, now);
+        changed.extend(session.profile_news(before));
+        self.hub.broadcast(&changed);
         for (client, event) in self
             .highflow
             .answers()
